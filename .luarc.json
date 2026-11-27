@@ -2,5 +2,8 @@
   "runtime.version": "Lua 5.1",
   "workspace.library": [
     "../dst_scripts/scripts"
-  ]
+  ],
+  "workspace.maxPreload": 6000,
+  "workspace.preloadFileSize": 2000,
+  "workspace.checkThirdParty": false
 }
