@@ -20,18 +20,8 @@ server_filter_tags = { "bossmeter", "boss", "dps", "stats" }
 configuration_options = {
     {
         name = "hud_indicator",
-        label = "战斗中极简提示",
-        hover = "是否在 Boss 战期间在屏幕角落显示极简的记录中提示",
-        options = {
-            { description = "开启", data = true },
-            { description = "关闭", data = false },
-        },
-        default = true,
-    },
-    {
-        name = "auto_open_review",
-        label = "战后自动弹出面板",
-        hover = "Boss 被击杀后是否自动弹出数据回顾面板",
+        label = "战斗中录制图标",
+        hover = "是否在 Boss 战期间在屏幕角落显示精简的录制图标",
         options = {
             { description = "开启", data = true },
             { description = "关闭", data = false },
@@ -40,16 +30,30 @@ configuration_options = {
     },
     {
         name = "toggle_key",
-        label = "面板快捷键",
+        label = "战报面板快捷键",
         hover = "用于手动打开或关闭战后数据回顾面板的快捷键",
         options = {
+            { description = "K (默认)", data = "KEY_K" },
             { description = "F8", data = "KEY_F8" },
             { description = "F9", data = "KEY_F9" },
             { description = "F10", data = "KEY_F10" },
-            { description = "K", data = "KEY_K" },
             { description = "B", data = "KEY_B" },
+            { description = "P", data = "KEY_P" },
         },
-        default = "KEY_F8",
+        default = "KEY_K",
+    },
+    {
+        name = "hud_position",
+        label = "录制图标默认位置",
+        hover = "战斗中录制图标的默认停靠位置（避开史诗血量条，进服后仍可左键拖动自定义）",
+        options = {
+            { description = "右上角 (推荐)", data = "top_right" },
+            { description = "左上角", data = "top_left" },
+            { description = "右下角", data = "bottom_right" },
+            { description = "左下角", data = "bottom_left" },
+            { description = "顶部居中", data = "top_center" },
+        },
+        default = "top_right",
     },
     {
         name = "history_limit",

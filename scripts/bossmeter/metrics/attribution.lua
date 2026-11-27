@@ -3,11 +3,11 @@
 
 local Attribution = {}
 
---- Walk follower/owner/inventory chains to find the owning player entity.
+--- Walk follower/owner/inventory/projectile chains to find the owning player entity.
 function Attribution.ResolvePlayer(ent, max_depth)
     local curr = ent
     local depth = 0
-    local limit = max_depth or 4
+    local limit = max_depth or 5
     while curr and depth < limit do
         if curr.HasTag and curr:HasTag("player") then
             return curr
@@ -18,10 +18,14 @@ function Attribution.ResolvePlayer(ent, max_depth)
                 next_ent = curr.components.follower:GetLeader()
             elseif curr.components.inventoryitem and curr.components.inventoryitem.GetGrandOwner then
                 next_ent = curr.components.inventoryitem:GetGrandOwner()
+            elseif curr.components.projectile and curr.components.projectile.owner then
+                next_ent = curr.components.projectile.owner
+            elseif curr.components.complexprojectile and curr.components.complexprojectile.attacker then
+                next_ent = curr.components.complexprojectile.attacker
             end
         end
-        if not next_ent and curr.owner then
-            next_ent = curr.owner
+        if not next_ent then
+            next_ent = curr.owner or curr._owner
         end
         if next_ent == curr then
             break
@@ -43,10 +47,40 @@ function Attribution.GetPlayerInfo(player)
     return pid, name, prefab
 end
 
+local CAUSE_LABELS = {
+    fire = "火焰",
+    cold = "严寒",
+    hot = "过热",
+    hunger = "饥饿",
+    DARKNESS = "黑暗",
+    darkness = "黑暗",
+    regen = "自然恢复",
+}
+
+local function lookup_localized_name(key)
+    if type(key) ~= "string" or key == "" then
+        return nil
+    end
+    if CAUSE_LABELS[key] then
+        return CAUSE_LABELS[key]
+    end
+    local strings = rawget(_G, "STRINGS")
+    if strings and strings.NAMES then
+        local localized = strings.NAMES[string.upper(key)]
+        if type(localized) == "string" and localized ~= "" then
+            return localized
+        end
+    end
+    return nil
+end
+
 --- Resolve a human-readable source name from an item/entity/prefab string.
 function Attribution.GetSourceName(source_ent, fallback)
     if type(source_ent) == "string" and source_ent ~= "" then
-        return source_ent
+        if source_ent == "NIL" then
+            return fallback or "未知来源"
+        end
+        return lookup_localized_name(source_ent) or source_ent
     end
     if type(source_ent) == "table" then
         if source_ent.GetDisplayName then
@@ -56,10 +90,25 @@ function Attribution.GetSourceName(source_ent, fallback)
             end
         end
         if source_ent.prefab and source_ent.prefab ~= "" then
-            return source_ent.prefab
+            return lookup_localized_name(source_ent.prefab) or source_ent.prefab
         end
     end
     return fallback or "未知来源"
+end
+
+--- Compute actual health delta from a DST healthdelta event, clamping overkill/overheal.
+-- Uses (newpercent - oldpercent) * maxhealth when available; falls back to data.amount.
+function Attribution.CalcActualHealthDelta(inst, data)
+    if not data then
+        return 0
+    end
+    local health = inst and inst.components and inst.components.health
+    local max_hp = health and health.maxhealth
+    if type(data.oldpercent) == "number" and type(data.newpercent) == "number"
+        and type(max_hp) == "number" and max_hp > 0 then
+        return (data.newpercent - data.oldpercent) * max_hp
+    end
+    return (type(data.amount) == "number") and data.amount or 0
 end
 
 local DEFAULT_ENGAGE_DISTANCE = 40

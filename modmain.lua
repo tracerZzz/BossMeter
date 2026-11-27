@@ -4,11 +4,12 @@
 local Collector = require("bossmeter/core/collector")
 local MetricsInit = require("bossmeter/metrics/init")
 local Sync = require("bossmeter/net/sync")
+local MockData = require("bossmeter/core/mock_data")
 
 local config = {
     hud_indicator = GetModConfigData("hud_indicator") ~= false,
-    auto_open_review = GetModConfigData("auto_open_review") ~= false,
-    toggle_key = GetModConfigData("toggle_key") or "KEY_F8",
+    toggle_key = GetModConfigData("toggle_key") or "KEY_K",
+    hud_position = GetModConfigData("hud_position") or "top_right",
     history_limit = GetModConfigData("history_limit") or 10,
     combat_timeout = GetModConfigData("combat_timeout") or 30,
 }
@@ -42,7 +43,16 @@ GLOBAL.BossMeter = {
 
 -- Initialize client store & ModRPC sync
 local client_store = Sync.NewClientStore(config.history_limit)
-Sync.Setup(env, collector, client_store)
+Sync.Setup(env, collector, client_store, config)
+
+-- Local UI testing helper: call BossMeter.SeedMockReports(4) in Local console
+GLOBAL.BossMeter.SeedMockReports = function(count)
+    local reports = MockData.GenerateReports(count or 4)
+    for _, summary in ipairs(reports) do
+        Sync.AddReport(client_store, summary)
+    end
+    return #reports
+end
 
 -- Attach server-side Boss & Player collectors
 if GLOBAL.TheNet and GLOBAL.TheNet:GetIsServer() then
@@ -54,39 +64,48 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
     local HudIndicator = require("bossmeter/ui/hud_indicator")
     local ReviewPanel = require("bossmeter/ui/review_panel")
 
+    local HUD_PRESETS = {
+        top_right    = { h = GLOBAL.ANCHOR_RIGHT,  v = GLOBAL.ANCHOR_TOP,    x = -210, y = -72 },
+        top_left     = { h = GLOBAL.ANCHOR_LEFT,   v = GLOBAL.ANCHOR_TOP,    x = 76,   y = -72 },
+        bottom_right = { h = GLOBAL.ANCHOR_RIGHT,  v = GLOBAL.ANCHOR_BOTTOM, x = -210, y = 110 },
+        bottom_left  = { h = GLOBAL.ANCHOR_LEFT,   v = GLOBAL.ANCHOR_BOTTOM, x = 76,   y = 110 },
+        top_center   = { h = GLOBAL.ANCHOR_MIDDLE, v = GLOBAL.ANCHOR_TOP,    x = 0,    y = -62 },
+    }
+
     AddClassPostConstruct("widgets/controls", function(controls)
         if not controls then
             return
         end
 
+        local preset = HUD_PRESETS[config.hud_position] or HUD_PRESETS.top_right
         local indicator = controls:AddChild(HudIndicator())
-        indicator:SetHAnchor(GLOBAL.ANCHOR_MIDDLE)
-        indicator:SetVAnchor(GLOBAL.ANCHOR_TOP)
-        indicator:SetPosition(0, -36, 0)
+        indicator:SetScaleMode(GLOBAL.SCALEMODE_PROPORTIONAL)
+        indicator:SetHAnchor(preset.h)
+        indicator:SetVAnchor(preset.v)
+        indicator:SetDefaultPosition(preset.x, preset.y)
+        indicator:LoadSavedPosition()
 
         local review_panel = controls:AddChild(ReviewPanel(client_store))
+        review_panel:SetScaleMode(GLOBAL.SCALEMODE_PROPORTIONAL)
         review_panel:SetHAnchor(GLOBAL.ANCHOR_MIDDLE)
         review_panel:SetVAnchor(GLOBAL.ANCHOR_MIDDLE)
         review_panel:SetPosition(0, 0, 0)
 
-        table.insert(client_store.on_state_callbacks, function(state, boss_name)
+        table.insert(client_store.on_state_callbacks, function(state, boss_name, store)
             if config.hud_indicator and state == "start" then
-                indicator:SetRecording(boss_name)
+                indicator:SetRecording(boss_name, store and store.active_boss_prefab)
             else
-                indicator:SetRecording(nil)
+                indicator:SetRecording(nil, nil)
             end
         end)
 
-        table.insert(client_store.on_report_callbacks, function(summary)
-            if config.auto_open_review and summary and summary.outcome == "victory" then
-                review_panel:SelectReport(1)
-                review_panel:Show()
-            elseif review_panel:IsVisible() then
+        table.insert(client_store.on_report_callbacks, function()
+            if review_panel:IsVisible() then
                 review_panel:Refresh()
             end
         end)
 
-        local key_code = GLOBAL[config.toggle_key] or GLOBAL.KEY_F8
+        local key_code = GLOBAL[config.toggle_key] or GLOBAL.KEY_K
         GLOBAL.TheInput:AddKeyUpHandler(key_code, function()
             local screen = GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd:GetActiveScreen()
             if not screen or screen.name ~= "HUD" then

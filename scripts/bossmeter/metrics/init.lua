@@ -34,6 +34,15 @@ function MetricsInit.RegisterBuiltins(collector)
         order = 10,
         description = "在 Boss 战期间受到的伤害总量",
     })
+    collector:RegisterMetric("mitigation", {
+        name = "护甲减伤",
+        category = "survival",
+        unit = "HP",
+        aggregation = "sum",
+        chart_type = "bar",
+        order = 15,
+        description = "Boss 战期间通过护甲吸收/抵消的伤害量",
+    })
     collector:RegisterMetric("deaths", {
         name = "死亡/濒死",
         category = "survival",
@@ -54,15 +63,6 @@ function MetricsInit.RegisterBuiltins(collector)
         track_timeseries = true,
         order = 10,
         description = "Boss 战期间通过药品、食物或技能恢复的生命值",
-    })
-    collector:RegisterMetric("mitigation", {
-        name = "护甲减伤",
-        category = "support",
-        unit = "HP",
-        aggregation = "sum",
-        chart_type = "bar",
-        order = 20,
-        description = "Boss 战期间通过护甲吸收/抵消的伤害量",
     })
 
     -- 4. Resource Consumption
@@ -90,6 +90,12 @@ end
 function MetricsInit.AttachServerHooks(env, collector, config)
     local timeout = (config and config.combat_timeout) or 30
 
+    -- Attach component-level hooks for accurate combat, armor, mitigation, and healer tracking
+    DamageCollector.AttachCombatHook(env)
+    SupportCollector.AttachInventoryHook(env, collector)
+    ResourceCollector.AttachArmorHook(env, collector)
+    ResourceCollector.AttachHealerHook(env, collector)
+
     -- Attach Boss lifecycle & damage collector to epic entities
     env.AddPrefabPostInitAny(function(inst)
         if not inst or not inst.HasTag then
@@ -99,14 +105,27 @@ function MetricsInit.AttachServerHooks(env, collector, config)
             DamageCollector.AttachBoss(inst, collector)
 
             inst:ListenForEvent("death", function()
+                inst._bossmeter_dead = true
                 if collector:GetSession(inst.GUID) then
-                    collector:EndBossSession(inst.GUID, GetTime(), "victory")
+                    -- Wait for the synchronous killing-blow healthdelta (fired right after "death" in DST)
+                    -- to record the final hit; fallback on next tick in case no healthdelta follows.
+                    local death_time = GetTime()
+                    if inst.DoTaskInTime then
+                        inst:DoTaskInTime(0, function()
+                            if collector:GetSession(inst.GUID) then
+                                collector:EndBossSession(inst.GUID, death_time, "victory")
+                            end
+                        end)
+                    else
+                        collector:EndBossSession(inst.GUID, death_time, "victory")
+                    end
                 end
             end)
 
             inst:ListenForEvent("onremove", function()
                 if collector:GetSession(inst.GUID) then
-                    collector:EndBossSession(inst.GUID, GetTime(), "despawn")
+                    local outcome = inst._bossmeter_dead and "victory" or "despawn"
+                    collector:EndBossSession(inst.GUID, GetTime(), outcome)
                 end
             end)
         end

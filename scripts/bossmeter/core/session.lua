@@ -4,6 +4,14 @@
 local SessionManager = {}
 SessionManager.__index = SessionManager
 
+local function get_world_day()
+    local world = rawget(_G, "TheWorld")
+    if world and world.state and type(world.state.cycles) == "number" then
+        return world.state.cycles + 1
+    end
+    return nil
+end
+
 --- Create a new SessionManager.
 -- @param registry Registry instance
 function SessionManager.New(registry)
@@ -41,6 +49,7 @@ function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time
         boss_max_hp = boss_max_hp or 0,
         entity = boss_entity,
         start_time = now,
+        start_day = get_world_day(),
         last_activity_time = now,
         combat_players = {}, -- [player_id] = last_combat_time
         players = {},       -- [player_id] = { id = player_id, name = player_name, prefab = ... }
@@ -200,6 +209,8 @@ function SessionManager:EndSession(boss_id, end_time, outcome)
         boss_max_hp = session.boss_max_hp,
         start_time = session.start_time,
         end_time = finish,
+        start_day = session.start_day,
+        end_day = get_world_day() or session.start_day,
         duration = duration,
         outcome = outcome or "victory",
         players = session.players,

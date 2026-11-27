@@ -43,6 +43,7 @@ local suites = {
     "test_registry_metrics",
     "test_session",
     "test_serializer",
+    "test_collectors",
 }
 
 for _, name in ipairs(suites) do

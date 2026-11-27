@@ -13,6 +13,7 @@ function Sync.NewClientStore(history_limit)
         limit = history_limit or 10,
         reports = {},
         active_boss_name = nil,
+        active_boss_prefab = nil,
         active_bosses = {},
         on_report_callbacks = {},
         on_state_callbacks = {},
@@ -32,17 +33,24 @@ function Sync.AddReport(store, summary)
     end
 end
 
-function Sync.SetBossState(store, state, boss_name, boss_id)
+function Sync.SetBossState(store, state, boss_name, boss_id, boss_prefab)
     local key = boss_id ~= nil and tostring(boss_id) or tostring(boss_name or "Boss")
     store.active_bosses = store.active_bosses or {}
     if state == "start" then
         local display = boss_name or "Boss"
-        store.active_bosses[key] = display
+        store.active_bosses[key] = { name = display, prefab = boss_prefab }
         store.active_boss_name = display
+        store.active_boss_prefab = boss_prefab
     else
         store.active_bosses[key] = nil
-        local _, next_name = next(store.active_bosses)
-        store.active_boss_name = next_name
+        local _, next_entry = next(store.active_bosses)
+        if type(next_entry) == "table" then
+            store.active_boss_name = next_entry.name
+            store.active_boss_prefab = next_entry.prefab
+        else
+            store.active_boss_name = next_entry
+            store.active_boss_prefab = nil
+        end
     end
     local notify_state = store.active_boss_name and "start" or "end"
     for _, cb in ipairs(store.on_state_callbacks) do
@@ -79,13 +87,43 @@ function Sync.ShouldBroadcastReport(summary)
     return false
 end
 
+local OUTCOME_LABELS = {
+    victory = "击杀",
+    timeout = "脱战",
+    despawn = "消失",
+}
+
+local function format_duration(sec)
+    local s = math.floor(sec or 0)
+    return string.format("%02d:%02d", math.floor(s / 60), s % 60)
+end
+
+local function broadcast_chat_notice(msg)
+    if not TheNet or type(msg) ~= "string" or msg == "" then
+        return
+    end
+    if TheNet.SystemMessage then
+        TheNet:SystemMessage(msg)
+    elseif TheNet.Announce then
+        TheNet:Announce(msg)
+    end
+end
+
+local function format_hotkey_label(toggle_key)
+    if type(toggle_key) == "string" and toggle_key:sub(1, 4) == "KEY_" then
+        return toggle_key:sub(5)
+    end
+    return "K"
+end
+
 --- Register Client ModRPC handlers and hook Server Collector callbacks.
-function Sync.Setup(env, collector, store)
+function Sync.Setup(env, collector, store, config)
     local reassembler = Serializer.NewReassembler()
     local next_msg_id = 1
+    local key_label = format_hotkey_label(config and config.toggle_key)
 
-    env.AddClientModRPCHandler(RPC_NAMESPACE, "BossState", function(state, boss_name, boss_id)
-        Sync.SetBossState(store, state, boss_name, boss_id)
+    env.AddClientModRPCHandler(RPC_NAMESPACE, "BossState", function(state, boss_name, boss_id, boss_prefab)
+        Sync.SetBossState(store, state, boss_name, boss_id, boss_prefab)
     end)
 
     env.AddClientModRPCHandler(RPC_NAMESPACE, "SyncChunk", function(msg_id, idx, total, data)
@@ -106,8 +144,10 @@ function Sync.Setup(env, collector, store)
                 nil,
                 "start",
                 session.boss_name,
-                session.boss_id
+                session.boss_id,
+                session.boss_prefab
             )
+            broadcast_chat_notice(string.format("[BossMeter] 开始记录 Boss 战：%s", tostring(session.boss_name or "Boss")))
         end)
 
         collector:OnSessionEnd(function(summary)
@@ -116,11 +156,23 @@ function Sync.Setup(env, collector, store)
                 nil,
                 "end",
                 summary.boss_name,
-                summary.boss_id
+                summary.boss_id,
+                summary.boss_prefab
             )
 
             -- Only push meaningful reports (filter out stray accidental hits)
             if Sync.ShouldBroadcastReport(summary) then
+                local outcome_str = OUTCOME_LABELS[summary.outcome] or tostring(summary.outcome)
+                local total_dmg = (summary.metrics and summary.metrics["damage_total"] and summary.metrics["damage_total"].grand_total) or 0
+                broadcast_chat_notice(string.format(
+                    "[BossMeter] %s 战斗结束（%s · 耗时 %s · 总伤 %.0f），按 [%s] 查看战报",
+                    tostring(summary.boss_name or "Boss"),
+                    outcome_str,
+                    format_duration(summary.duration),
+                    total_dmg,
+                    key_label
+                ))
+
                 local encoded = Serializer.Encode(summary)
                 local chunks = Serializer.ChunkPayload(encoded, CHUNK_SIZE)
                 local msg_id = next_msg_id

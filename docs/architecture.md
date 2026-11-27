@@ -8,13 +8,13 @@
 
 1. **4 大内置统计维度 + 外部扩展**：
    - **伤害输出类（`damage`）**：`damage_total`（总伤害、DPS、占比、武器/技能/随从来源归属及每秒趋势）。
-   - **生存承伤类（`survival`）**：`damage_taken`（承受伤害）、`deaths`（死亡/濒死次数）。
-   - **辅助治疗类（`support`）**：`healing_done`（治疗/回血）、`mitigation`（护甲减伤吸收）。
+   - **生存承伤类（`survival`）**：`damage_taken`（承受伤害）、`mitigation`（护甲减伤吸收）、`deaths`（死亡/濒死次数）。
+   - **辅助治疗类（`support`）**：`healing_done`（治疗/回血）。
    - **资源消耗类（`resource`）**：`armor_loss`（护甲耐久损耗）、`consumables_used`（食物/治疗道具消耗）。
    - **扩展指标**：通过 `GLOBAL.BossMeter` 公共接口注册任意自定义指标。
 2. **双态 UI 交互**：
-   - **战斗中**：仅在屏幕顶部显示极简状态角标（`hud_indicator.lua`），不遮挡视野。
-   - **战后**：自动弹出或按快捷键（默认 `F8`）呼出完整数据回顾面板（`review_panel.lua`），支持横向柱状图与多序列时间轴折线图。
+   - **战斗中**：仅显示精简可拖动的正方形「Boss 图鉴图标 + REC」录制角标（`hud_indicator.lua`），默认停靠右上角避开史诗血量条，支持在模组配置中调整默认位置；开战与结束时发送全局聊天提醒。
+   - **战后**：默认不自动弹窗打断操作，按快捷键（默认 `K`，可在模组配置更改）呼出与 Tab 界面同比例的 LoL 双视图（战绩总览 / 数据图表）回顾面板（`review_panel.lua`），底部来源明细以官方属性图标展示，悬停查看详情。
 
 ---
 
@@ -61,13 +61,15 @@ BossMeter/
 │           ├── charts/
 │           │   ├── bar_chart.lua   # 内置横向柱状图 Widget
 │           │   └── line_chart.lua  # 内置折线趋势图 Widget
-│           ├── hud_indicator.lua   # 战斗中极简提示角标
-│           └── review_panel.lua    # 战后完整数据回顾弹窗
+│           ├── native_assets.lua   # DST 官方图鉴 Boss 图标、本地化名称与原生装饰辅助
+│           ├── hud_indicator.lua   # 可拖动、持久化位置的战斗中原生风录制角标
+│           └── review_panel.lua    # LoL 双视图（战绩总览/数据图表）+ 饥荒原生风回顾面板
 └── tests/
     ├── run_tests.lua               # 纯 Lua 单元测试入口
     ├── test_session.lua            # 会话状态机、边界与同步过滤测试
     ├── test_registry_metrics.lua   # 指标注册与聚合测试
-    └── test_serializer.lua         # 序列化与分片重组测试
+    ├── test_serializer.lua         # 序列化与分片重组测试
+    └── test_collectors.lua         # 7 项内置指标采集器与 DST 组件钩子测试
 ```
 
 ---
@@ -79,6 +81,7 @@ BossMeter/
 - **特定多阶段 Boss 合并**：支持天体英雄等换实体转阶段 Boss 的会话衔接合并。
 - **UI 交互与可读性优化**：打磨战后回顾面板（`review_panel.lua`）与图表展示细节。
 - **双分片联机验证**：多人洞穴（Master + Caves）实机稳定性与跨分片边界测试。
+- **发布流程建设（后续）**：功能打磨成熟后，补齐 `modicon.xml/tex`、版本号对齐、`README.md` 及 Steam 创意工坊打包发布流程（排除 `tests/`、`docs/` 等开发文件）。
 
 ### 长期架构抽象（Trace & Present）
 - **通用追踪会话（Trace Scope）**：从单一 Boss 战扩展到袭击事件、远古探索、季节团队收支等通用场景追踪。
