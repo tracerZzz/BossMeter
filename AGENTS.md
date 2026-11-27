@@ -24,6 +24,13 @@
   /usr/local/bin/luajit tests/run_tests.lua
   ```
 - 若新增/修改了边界规则或核心流程，需在 `tests/` 中补充对应单元测试。
+- 部署脚本 `~/dst/deploy_bossmeter.sh`（位于仓库外）已内置**本地单测并先于同步执行**，部署前**无需单独再跑一遍** `run_tests.lua`；仅调 UI 时用 `--local` 快速通道（单测 + 同步本机游戏目录，不推 `oci-dev`、不重启服务端）。
+
+## 5. 减少重复开销的工作约定
+
+- 官方源码（`../dst_scripts/scripts/`）中查到的、会被反复用到的 UI 接口结论（如 `widgets/redux/templates.lua`、`scrollablelist` 的用法），应沉淀到 `docs/` 对应文档，避免后续会话重复通读几千行源码。
+- `docs/CHANGELOG.md` 在一个功能做完后一次性更新，不要每个小改动都编辑一次。
+- 一个独立功能 commit 后，建议新开会话继续，避免上下文累积过大。
 
 ## 4. 本地开发环境与 DST 官方源码查阅约定
 
