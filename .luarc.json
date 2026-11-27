@@ -5,5 +5,31 @@
   ],
   "workspace.maxPreload": 6000,
   "workspace.preloadFileSize": 2000,
-  "workspace.checkThirdParty": false
+  "workspace.checkThirdParty": false,
+  "diagnostics.globals": [
+    "GLOBAL",
+    "env",
+    "modimport",
+    "GetModConfigData",
+    "AddPrefabPostInit",
+    "AddPrefabPostInitAny",
+    "AddComponentPostInit",
+    "AddPlayerPostInit",
+    "AddClassPostConstruct",
+    "AddModRPCHandler",
+    "AddClientModRPCHandler",
+    "AddShardModRPCHandler",
+    "SendModRPCToClient",
+    "SendModRPCToServer",
+    "SendModRPCToShard",
+    "GetModRPC",
+    "GetClientModRPC",
+    "GetShardModRPC",
+    "TheNet",
+    "TheWorld",
+    "ThePlayer",
+    "TheSim",
+    "TheInput",
+    "TheFrontEnd"
+  ]
 }
