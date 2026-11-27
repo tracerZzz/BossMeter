@@ -19,6 +19,7 @@ return function(T)
 
     local ok, decoded = Serializer.Decode(encoded)
     T.assert_true(ok, "decode succeeded: " .. tostring(decoded))
+    assert(decoded)
     T.assert_eq(decoded.session_id, 1, "session_id roundtrip")
     T.assert_eq(decoded.boss_name, payload.boss_name, "escaped string roundtrip")
     T.assert_near(decoded.duration, 12.5, 1e-4, "float roundtrip")

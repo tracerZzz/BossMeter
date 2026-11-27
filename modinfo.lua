@@ -1,3 +1,4 @@
+---@diagnostic disable: lowercase-global
 name = "BossMeter"
 description = "Boss战数据统计与可视化回顾面板：支持伤害输出、生存承伤、辅助治疗、资源消耗四大维度及外部模组自定义指标扩展。"
 author = "BossMeter Team"
