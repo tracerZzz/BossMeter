@@ -25,7 +25,8 @@
   ```
 - 若新增/修改了边界规则或核心流程，需在 `tests/` 中补充对应单元测试。
 
-## 4. DST 官方源码查阅约定
+## 4. 本地开发环境与 DST 官方源码查阅约定
 
-- 如需核对《饥荒联机版》原生组件（`components/`）、Boss（`prefabs/`）、UI（`widgets/`、`screens/`）或事件签名，优先查阅与本仓库同级的 `../dst_scripts/scripts/`（已在 `.luarc.json` 中配置为 `workspace.library`，不纳入 Git 仓库）。
+- **推荐本地工具链**：本机安装 `luajit`（运行 `tests/run_tests.lua` 单测），IDE（Antigravity IDE / VS Code / Cursor）安装扩展 `sumneko.lua`（已在 `.vscode/extensions.json` 中声明推荐，自动读取根目录 `.luarc.json`）。
+- **DST 官方源码参考**：如需核对《饥荒联机版》原生组件（`components/`）、Boss（`prefabs/`）、UI（`widgets/`、`screens/`）或事件签名，优先查阅与本仓库同级的 `../dst_scripts/scripts/`（已在 `.luarc.json` 中配置为 `workspace.library`，不纳入 Git 仓库）。
 - 若新设备尚未准备该目录，可从本机 Steam 客户端的 `Don't Starve Together/.../data/databundles/scripts.zip` 解压至 `../dst_scripts/`。
