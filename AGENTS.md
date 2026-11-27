@@ -30,3 +30,12 @@
 - **推荐本地工具链**：本机安装 `luajit`（运行 `tests/run_tests.lua` 单测），IDE（Antigravity IDE / VS Code / Cursor）安装扩展 `sumneko.lua`（已在 `.vscode/extensions.json` 中声明推荐，自动读取根目录 `.luarc.json`）。
 - **DST 官方源码参考**：如需核对《饥荒联机版》原生组件（`components/`）、Boss（`prefabs/`）、UI（`widgets/`、`screens/`）或事件签名，优先查阅与本仓库同级的 `../dst_scripts/scripts/`（已在 `.luarc.json` 中配置为 `workspace.library`，不纳入 Git 仓库）。
 - 若新设备尚未准备该目录，可从本机 Steam 客户端的 `Don't Starve Together/.../data/databundles/scripts.zip` 解压至 `../dst_scripts/`。
+
+## 5. UI 视觉与原生交互动画约定 (`scripts/bossmeter/ui/`)
+
+- **按钮交互对齐游戏原生效果**：界面中所有按钮、页签（Tab）、翻页控件与可交互元素的正常态、悬停态（Hover）、按下态（Down）、选中态（Selected）、禁用态（Disabled）、缩放/点击位移及交互音效，须统一对齐《饥荒联机版》原生 UI 控件实现（参考 `../dst_scripts/scripts/widgets/redux/templates.lua` 与 `widgets/imagebutton.lua`），避免低对比度纯色块或无反馈的静态按钮。
+  - **操作按钮**：优先使用 `TEMPLATES.StandardButton`（`button_carny_long` / `button_carny_square` 原生四态贴图）。对 `ForceImageSize` 按钮设置悬停缩放时，**严禁在 `ForceImageSize` 之后调用 `SetNormalScale()` / `SetFocusScale()`**（该方法会直接把 `self.image` 重设为原始 1.0 贴图尺寸导致巨图爆炸），应直接赋值 `btn.ignore_standard_scaling = true`、`btn.scale_on_focus = false`、`btn.normal_scale = {1,1,1}`、`btn.focus_scale = {1.06,1.06,1}` 后再调用 `ForceImageSize(w, h)`；同时确保禁用态文字在深色禁用贴图上保持清晰对比度。
+  - **页签（Tab）与侧栏选项**：严禁使用 `square.tex` 方框叠加在手绘原生边框下（会产生尖锐直角穿帮）；应直接基于官方 `images/global_redux.xml` 的 `button_carny_long` / `button_carny_xlong` 四态雕花底板（未选中 `_disabled.tex` + `UICOLOURS.GOLD_CLICKABLE`、悬停 `_normal.tex` + 1.05x 缩放 + `UICOLOURS.WHITE`、按下 `_down.tex` + `clickoffset`、选中 `_hover.tex` 亮金底板 + `UICOLOURS.BLACK` 黑字；图鉴 `icon_*.tex` 与角色头像本身自带深色圆形描边，选中态直接保留原色，严禁额外叠套 `circle.tex` 底托或用极深 `SetTint` 乘法压暗导致图标重影或发黑），或官方 `images/frontend_redux.xml` 的 `list_tabs_*` / `serverlist_listitem_hover.tex`。因 `ImageButton:OnSelect()` 切换贴图时不会重算尺寸，须在 `SetOnSelect` 中显式调用 `image:ScaleToSize(w, h)`；同时**禁止对 `blank.tex` 调用 `ForceImageSize` 后再挂载 `UseFocusOverlay` 或 `Select()`**（否则极小的 `blank.tex` 放大倍率会传递到叠加层引发全屏巨图）。
+  - **图标/箭头按钮**：优先选用官方多态贴图（如 `arrow2_left/right` 四态贴图）并保留悬停态贴图切换与缩放动画；按钮内部装饰性图标与文字须显式调用 `SetClickable(false)`，避免拦截点击或引起焦点抖动。
+  - **悬浮卡片与点击防竞态**：若按钮有自定义文本并同时调用 `SetHoverText`，应避免触发 `Widget:SetHoverText` 在非空 `btn.text` 上生成拦截点击的子覆盖层；共享自定义悬浮卡片须记录归属并在 `OnLoseFocus` 校验归属，防止 DST 焦点切换时序导致卡片误关。
+  - **窗口外框**：优先使用官方 `TEMPLATES.RectangleWindow` 等原生图鉴风九宫格边框并保持内容区适度半透明。

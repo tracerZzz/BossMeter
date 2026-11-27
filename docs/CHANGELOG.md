@@ -4,7 +4,23 @@
 
 ---
 
-## [Unreleased] - 7 项核心指标完善与饥荒原生风 LoL 结算 UI
+## [Unreleased] - 总览表格交互重做、排序滚动、高光称号与暂隐 DPS
+
+- **图鉴风边框、表头下拉筛选分页、总览防溢出与专注游戏时间轴折线图重构**（`review_panel.lua` / `line_chart.lua` / `native_assets.lua` / `session.lua` / `metrics/init.lua` / `history_query.lua` / `modmain.lua` / `modinfo.lua`）：
+  - **外框与图标精简**：面板改用官方图鉴 `TEMPLATES.RectangleWindow` 简洁金边 + 半透明深棕底区别于 Tab 界面；简化列表与详情 Boss 图标去掉多余三层套框；关闭按钮改用矢量交叉 `X` 图标；修复相邻单元格滑动时悬浮卡片偶发消失的问题。
+  - **历史列表（8 列 + 4 列筛选 + 分页 + 滑动窗口上限可调）**：标题居中，新增「团队承伤」「团队治疗」两列，在表头集成「Boss / 结果 / 游戏天数 / 参战人数（按玩家）」漏斗下拉筛选与「重置筛选」按钮；每页 7 条分页；`modinfo.lua` 配置项改为「最大保存记录数」（`10/20/30/50(默认)/100/200` 场），历史列表左下角新增局内「上限」快捷设置弹层（支持常用预设与 ±5 微调，范围 `5–500` 场，本地持久化），采用 FIFO 滑动窗口机制（新战报插队首、超出上限或调低上限时自动淘汰最旧记录），并修复 `SeedMockReports` 绕过上限覆写 `store.limit` 的测试偏差。
+  - **详情顶栏与战绩总览**：收紧顶栏标题与头像尺寸；修正 `ScrollableList` 按 `math.ceil` 计算行数导致第 8 行溢出面板底边的问题（严格约束为 7 行不越界）；一级 Tab（「战绩总览 / 时间线」）与左侧 7 项指标 Tab 全面改用饥荒原生 `button_carny_long` / `button_carny_xlong` 四态雕花底板（未选中深棕雕花 + 金字、悬停温润铜金 + 1.05x 缩放 + 白字、按下位移 + 压下贴图、选中全亮奶油金底板 + 四角高光 + 纯黑字，历史行叠加官方 `serverlist_listitem_hover.tex` 悬停金框），严格对齐游戏原生交互并支持方向键 `←` / `→` 与 `↑` / `↓` 切换。
+  - **时间线（左侧 7 指标 + 游戏时间轴交互折线图）**：将「数据图表」更名为「时间线」，移除与总览重复的柱状图与来源明细；左侧改用竖排 7 项核心指标二级 Tab（支持方向键 `↑` / `↓` 切换，全部 7 项指标启用 `track_timeseries` 采集）；右侧全宽展示交互式游戏时间轴折线图（记录 `start_day_time`，横轴默认按 **5 秒** 间隔聚合采样并对齐 5 秒整倍刻度，超长战斗自动按 5 秒整倍缩放，纵轴自动预留 15% 顶部余量避免峰值顶格，鼠标悬停任意时间段弹出十字准星、高亮节点与该时段即时/累计数值悬浮卡片）。
+- **移除界面 DPS 展示**（`review_panel.lua` / `bar_chart.lua`）：鉴于 Boss 战中走位与休整会稀释简单总伤/总时长的 DPS，暂从顶部横幅、总览总伤害列与柱状图移除 DPS 展示，后续参考泰拉瑞亚活跃窗口方案再议。
+- **承受伤害通用多信号细分**（`attribution.lua` / `survival.lua` / `metrics/init.lua`）：零单 Boss 硬编码，基于 4 层通用机制自动细分所有原版与模组 Boss 的承伤来源——① 独立实体（召唤物/陷阱/投射物保留独立名称与图标）；② 引擎组件钩子（`Health:DoFireDamage` 识别火焰灼烧、`GroundPounder:DestroyRing/DestroyPoints/GroundPound_Offscreen` 精确捕获含外环延迟在内的震地冲击）；③ 攻击载荷（独立命名武器/投射物与 `electric`/`fire` 属性刺激）；④ Boss StateGraph 通用语义分类（震地冲击/飞跃重压/连击/远程技能/冲锋突袭/撕咬/横扫重击/范围技能/普通与暴怒普攻，未命中则优雅回退 Boss 原名）。
+- **模组物品/Boss 图标兼容与悬浮卡片定位修复**（`session.lua` / `native_assets.lua` / `review_panel.lua`）：战报新增去重 `source_icons` 图标元信息（含老模组 `inventoryitem.atlasname`/`imagename` 与 `prefab`），Boss 图标增加小地图图标回退（`GetMinimapAtlas`）；修复总览图文悬浮卡片跨分辨率漂移问题，改用面板本地精确锚点坐标（0 像素漂移）。
+- **总览表头图标化 + 双向排序 + 单元格图文悬浮明细**（`review_panel.lua` / `native_assets.lua`）：移除底部 7 枚重复图标栏与选人步骤；7 个核心指标表头改用官方图鉴图标（护甲耐久损耗更换为 `icon_wrench.tex` 扳手）并配经典双向排序箭头（单列升/降序切换）；鼠标直接悬停任意玩家单元格弹出自定义图文悬浮卡片，每条武器、护甲、食物、药品、随从与 Boss 来源均自动匹配游戏原生物品/图鉴 Logo（图表页右侧 Top 明细同步加图标）。
+- **多人滚动列表支持**（`review_panel.lua` / `bar_chart.lua` / `line_chart.lua`）：历史列表、总览计分板、柱状图与图表页右侧明细均接入官方 `ScrollableList`（`GOLD` 风格，拦截滚轮防止误缩放镜头），折线图图例支持双行显示；`mock_data.lua` 扩展至 10 名角色便于测试多人滚动。
+- **战后高光称号系统**（`core/awards.lua` / `review_panel.lua`）：根据 7 项指标计算「输出核心 / 铜墙铁壁 / 战地医官 / 抗压先锋 / 灵魂常客 / 碎甲狂魔 / 干饭大王」高光称号，以小图标展示在玩家头像旁，鼠标悬停显示称号名称与具体数值。
+
+---
+
+## [0.1.2] - 7 项核心指标完善与饥荒原生风 LoL 结算 UI
 
 - **精简正方形可拖动 HUD 录制图标、K 键开关与全局聊天提醒**（`hud_indicator.lua` / `modinfo.lua` / `modmain.lua` / `sync.lua`）：Boss 图标框改为官方 `inv_slot.tex` 正方形边框以贴合图鉴贴图，配合右上角 `REC` 标识，支持左键拖动持久化与右键重置；`modinfo.lua` 新增 `hud_position`（默认右上角避开史诗血量条）、默认快捷键改为 `K` 并彻底移除战后自动弹窗；开战与战报产出时服务端通过 `TheNet:SystemMessage` 发送全局聊天提醒。
 - **历史战报列表、游戏天数与精装 LoL 双视图面板**（`review_panel.lua` / `line_chart.lua` / `session.lua` / `native_assets.lua`）：会话记录自动保存游戏内起止天数（`start_day` / `end_day`）；新增「战报历史列表」首页供玩家挑选历史场次进入详情；顶部列表/翻页/关闭全部改用图标按钮（悬停显字）；修复「战绩总览 / 数据图表」Tab 选中高亮态；总览底部补齐全部 7 项核心指标官方图标胶囊（含死亡幽灵图标）；图表页卡片化重做并支持点击折线图玩家图例显隐对应曲线。
@@ -39,6 +55,6 @@
 
 ## 验证状态
 
-- **纯 Lua 单元测试**：`/usr/local/bin/luajit tests/run_tests.lua` — **83 passed, 0 failed**（覆盖 `test_registry_metrics`、`test_session`、`test_serializer`、`test_collectors`）。
+- **纯 Lua 单元测试**：`/usr/local/bin/luajit tests/run_tests.lua` — **163 passed, 0 failed**（覆盖 `test_registry_metrics`、`test_session`、`test_serializer`、`test_collectors`、`test_awards`、`test_history_query`）。
 - **本地联机 MVP**：已通过 `mods/BossMeter` 在《饥荒联机版》本地环境及 `oci-dev` 测试服跑通。
 - **待验证项**：7 项指标修复后的 `oci-dev` 实机验证、多人洞穴（Master + Caves 双分片）跨世界联机稳定性。

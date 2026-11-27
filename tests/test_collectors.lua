@@ -69,7 +69,7 @@ return function(T)
     local orig_strings = rawget(_G, "STRINGS")
     local orig_world = rawget(_G, "TheWorld")
     rawset(_G, "GetTime", function() return now end)
-    rawset(_G, "TheWorld", { state = { cycles = 11 } })
+    rawset(_G, "TheWorld", { state = { cycles = 11, time = 0.25 } })
     rawset(_G, "STRINGS", {
         NAMES = {
             PIEROGI = "波兰水饺",
@@ -84,6 +84,8 @@ return function(T)
 
         local env = make_mock_env()
         DamageCollector.AttachCombatHook(env)
+        SurvivalCollector.AttachHealthFireHook(env)
+        SurvivalCollector.AttachGroundPoundHook(env)
         SupportCollector.AttachInventoryHook(env, collector)
         ResourceCollector.AttachArmorHook(env, collector)
         ResourceCollector.AttachHealerHook(env, collector)
@@ -161,6 +163,8 @@ return function(T)
                 damage = damage,
                 damageresolved = actual,
                 weapon = weapon,
+                stimuli = stimuli,
+                spdamage = spdamage,
             })
         end
         env.ApplyComponent("combat", p1.components.combat)
@@ -383,7 +387,11 @@ return function(T)
         T.assert_eq(ended_summaries[1].outcome, "victory", "single summary outcome is victory")
         local summary = ended_summaries[1]
         T.assert_eq(summary.start_day, 12, "start_day recorded from TheWorld.state.cycles + 1")
+        T.assert_near(summary.start_day_time, 0.25, 1e-4, "start_day_time recorded from TheWorld.state.time")
         T.assert_eq(summary.end_day, 13, "end_day recorded when fight crosses into next day")
+        for _, mid in ipairs({ "damage_total", "damage_taken", "mitigation", "deaths", "healing_done", "armor_loss", "consumables_used" }) do
+            T.assert_true(summary.metrics[mid] and summary.metrics[mid].series ~= nil, "all 7 core metrics record timeseries: " .. mid)
+        end
 
         -- Assertions for all 7 metrics
         local dmg = summary.metrics["damage_total"]
@@ -395,7 +403,7 @@ return function(T)
         local taken = summary.metrics["damage_taken"]
         T.assert_near(taken.totals["KU_P1"], 25.0, 1e-4, "damage_taken uses damageresolved (15) + fire (10), ignores redirect (0) and no double count")
         T.assert_near(taken.sources["KU_P1"]["独眼巨鹿"], 15.0, 1e-4, "combat damage_taken attributed to boss")
-        T.assert_near(taken.sources["KU_P1"]["火焰"], 10.0, 1e-4, "non-combat fire damage_taken localized")
+        T.assert_near(taken.sources["KU_P1"]["火焰灼烧"], 10.0, 1e-4, "non-combat fire damage_taken categorized as fire burn")
 
         local deaths = summary.metrics["deaths"]
         T.assert_eq(deaths.totals["KU_P1"], 1, "deaths recorded")
@@ -420,6 +428,164 @@ return function(T)
         T.assert_eq(cons.sources["KU_P2"]["蜂蜜药膏"], 1, "healer consumable source name")
         T.assert_eq(cons.totals["KU_P1"], 1, "oneat counts as consumable")
         T.assert_eq(cons.sources["KU_P1"]["波兰水饺"], 1, "food prefab localized via STRINGS.NAMES")
+
+        -- 9. Generic Boss-agnostic damage_taken breakdown (GroundPounder, DoFireDamage, weapons, stimuli, SG semantics) + Mod icon metadata
+        local dfly = make_entity({
+            GUID = 6001,
+            prefab = "dragonfly",
+            name = "龙蝇",
+            tags = { epic = true },
+            components = {
+                health = { maxhealth = 27500, currenthealth = 27500, IsDead = function(s) return s.currenthealth <= 0 end },
+                combat = {},
+                groundpounder = {},
+            },
+        })
+        dfly.sg = { currentstate = { name = "attack" } }
+        dfly.components.combat.inst = dfly
+        dfly.components.combat.GetAttacked_Internal = function(self, attacker, damage, weapon)
+            local hp = self.inst.components.health
+            local old_pct = hp.currenthealth / hp.maxhealth
+            hp.currenthealth = math.max(0, hp.currenthealth - damage)
+            self.inst:PushEvent("healthdelta", {
+                oldpercent = old_pct,
+                newpercent = hp.currenthealth / hp.maxhealth,
+                amount = -damage,
+                afflicter = attacker,
+                cause = attacker and attacker.prefab or "NIL",
+            })
+            self.inst:PushEvent("attacked", { attacker = attacker, damage = damage, damageresolved = damage, weapon = weapon })
+        end
+        dfly.components.groundpounder.inst = dfly
+        dfly.components.groundpounder.DestroyRing = function(self, target)
+            target.components.combat:GetAttacked_Internal(self.inst, 150, nil, nil, nil, 40)
+        end
+        env.ApplyComponent("combat", dfly.components.combat)
+        env.ApplyComponent("groundpounder", dfly.components.groundpounder)
+        DamageCollector.AttachBoss(dfly, collector)
+
+        -- Wire DoFireDamage on p1 health component
+        p1.components.health.inst = p1
+        p1.components.health.currenthealth = 150
+        p1.components.health.DoFireDamage = function(self, amount, doer)
+            local old_pct = self.currenthealth / self.maxhealth
+            self.currenthealth = math.max(0, self.currenthealth - amount)
+            self.inst:PushEvent("healthdelta", {
+                oldpercent = old_pct,
+                newpercent = self.currenthealth / self.maxhealth,
+                amount = -amount,
+                afflicter = doer,
+                cause = doer and doer.prefab or "fire",
+            })
+        end
+        env.ApplyComponent("health", p1.components.health)
+
+        local mod_sword = make_entity({
+            GUID = 9901,
+            prefab = "custom_flame_blade",
+            name = "烈焰魔剑",
+            components = {
+                inventoryitem = { atlasname = "images/mod_weapons.xml", imagename = "flame_blade" },
+            },
+        })
+        local lavae = make_entity({ GUID = 6002, prefab = "lavae", name = "岩浆虫" })
+        lavae.sg = { currentstate = { name = "attack" } } -- Non-epic minion should stay clean ("岩浆虫")
+
+        now = 200.0
+        dfly.components.combat:GetAttacked_Internal(p1, 100, mod_sword)
+        -- Dragonfly normal attack
+        dfly.enraged = false
+        dfly.sg.currentstate.name = "attack"
+        p1.components.combat:GetAttacked_Internal(dfly, 75, nil, nil, nil, 15)
+        -- Dragonfly enraged attack + burn
+        dfly.enraged = true
+        dfly.sg.currentstate.name = "attack"
+        p1.components.combat:GetAttacked_Internal(dfly, 150, nil, nil, nil, 30)
+        p1.components.health:DoFireDamage(5, dfly, true)
+        -- Dragonfly GroundPounder outer ring hitting even after SG transitioned to idle!
+        dfly.sg.currentstate.name = "idle"
+        dfly.components.groundpounder:DestroyRing(p1)
+        -- Minion lavae hit (non-epic, should NOT append "·普通攻击")
+        p1.components.combat:GetAttacked_Internal(lavae, 50, nil, nil, nil, 12)
+
+        local df_summary = collector:EndBossSession(6001, 210.0, "victory")
+        local df_taken = df_summary.metrics["damage_taken"].sources["KU_P1"]
+        T.assert_near(df_taken["龙蝇·普通攻击"], 15.0, 1e-4, "dragonfly normal attack categorized")
+        T.assert_near(df_taken["龙蝇·暴怒普攻"], 30.0, 1e-4, "dragonfly enraged attack categorized")
+        T.assert_near(df_taken["龙蝇·震地冲击"], 40.0, 1e-4, "groundpounder hook classifies outer shockwave ring generically")
+        T.assert_near(df_taken["龙蝇·火焰灼烧"], 5.0, 1e-4, "dragonfly fire burn categorized")
+        T.assert_near(df_taken["岩浆虫"], 12.0, 1e-4, "minion stays clean without generic attack suffix")
+
+        T.assert_eq(df_summary.source_icons["烈焰魔剑"].atlas, "images/mod_weapons.xml", "mod item atlasname recorded in source_icons")
+        T.assert_eq(df_summary.source_icons["烈焰魔剑"].image, "flame_blade", "mod item imagename recorded in source_icons")
+        T.assert_eq(df_summary.source_icons["龙蝇·震地冲击"].prefab, "dragonfly", "boss move carries boss prefab icon meta")
+        T.assert_eq(df_summary.source_icons["龙蝇·火焰灼烧"].tex, "icon_burnable.tex", "fire burn carries burnable icon meta")
+
+        -- 10. Arbitrary unknown Mod Boss: zero per-Boss config required
+        local mod_boss = make_entity({
+            GUID = 7001,
+            prefab = "mod_void_titan",
+            name = "虚空巨像",
+            tags = { epic = true },
+            components = {
+                health = { maxhealth = 10000, currenthealth = 10000, IsDead = function(s) return s.currenthealth <= 0 end },
+                combat = {},
+                groundpounder = {},
+            },
+        })
+        mod_boss.sg = { currentstate = { name = "idle" } }
+        mod_boss.components.combat.inst = mod_boss
+        mod_boss.components.combat.GetAttacked_Internal = dfly.components.combat.GetAttacked_Internal
+        mod_boss.components.groundpounder.inst = mod_boss
+        mod_boss.components.groundpounder.DestroyRing = function(self, target)
+            target.components.combat:GetAttacked_Internal(self.inst, 100, nil, nil, nil, 25)
+        end
+        env.ApplyComponent("combat", mod_boss.components.combat)
+        env.ApplyComponent("groundpounder", mod_boss.components.groundpounder)
+        DamageCollector.AttachBoss(mod_boss, collector)
+
+        local boss_spear = make_entity({
+            GUID = 7002,
+            prefab = "mod_void_spear",
+            name = "虚空长枪",
+            components = { inventoryitem = { atlasname = "images/void.xml", imagename = "void_spear" } },
+        })
+
+        now = 300.0
+        p1.components.health.currenthealth = 150
+        mod_boss.components.combat:GetAttacked_Internal(p1, 200, hambat)
+        -- GroundPounder on unknown state name
+        mod_boss.sg.currentstate.name = "custom_weird_xyz"
+        mod_boss.components.groundpounder:DestroyRing(p1)
+        -- Generic StateGraph patterns (laser, charge, butt-over-run priority, combo-over-attack priority, fallback)
+        mod_boss.sg.currentstate.name = "laser_cannon_loop"
+        p1.components.combat:GetAttacked_Internal(mod_boss, 50, nil, nil, nil, 10)
+        mod_boss.sg.currentstate.name = "charge_rush"
+        p1.components.combat:GetAttacked_Internal(mod_boss, 50, nil, nil, nil, 11)
+        mod_boss.sg.currentstate.name = "running_butt_pre"
+        p1.components.combat:GetAttacked_Internal(mod_boss, 50, nil, nil, nil, 12)
+        mod_boss.sg.currentstate.name = "attack_combo2"
+        p1.components.combat:GetAttacked_Internal(mod_boss, 50, nil, nil, nil, 13)
+        -- Electric stimuli
+        mod_boss.sg.currentstate.name = "attack"
+        p1.components.combat:GetAttacked_Internal(mod_boss, 50, nil, "electric", nil, 14)
+        -- Distinct named weapon
+        p1.components.combat:GetAttacked_Internal(mod_boss, 50, boss_spear, nil, nil, 16)
+        -- Unknown exotic state name falls back cleanly to Boss name
+        mod_boss.sg.currentstate.name = "phase_omega_xyz"
+        p1.components.combat:GetAttacked_Internal(mod_boss, 50, nil, nil, nil, 17)
+
+        local mb_summary = collector:EndBossSession(7001, 310.0, "victory")
+        local mb_taken = mb_summary.metrics["damage_taken"].sources["KU_P1"]
+        T.assert_near(mb_taken["虚空巨像·震地冲击"], 25.0, 1e-4, "mod boss groundpounder detected generically")
+        T.assert_near(mb_taken["虚空巨像·远程技能"], 10.0, 1e-4, "mod boss laser state classified as ranged skill")
+        T.assert_near(mb_taken["虚空巨像·冲锋突袭"], 11.0, 1e-4, "mod boss charge state classified as rush")
+        T.assert_near(mb_taken["虚空巨像·飞跃重压"], 12.0, 1e-4, "running_butt_pre prioritizes leap/butt over run")
+        T.assert_near(mb_taken["虚空巨像·连击"], 13.0, 1e-4, "attack_combo2 prioritizes combo over normal attack")
+        T.assert_near(mb_taken["虚空巨像·电击"], 14.0, 1e-4, "electric stimuli classified generically")
+        T.assert_near(mb_taken["虚空巨像·虚空长枪"], 16.0, 1e-4, "distinct named boss weapon classified with weapon name")
+        T.assert_eq(mb_summary.source_icons["虚空巨像·虚空长枪"].atlas, "images/void.xml", "boss weapon icon meta preserved")
+        T.assert_near(mb_taken["虚空巨像"], 17.0, 1e-4, "unknown exotic state falls back cleanly to boss name")
     end)
 
     rawset(_G, "GetTime", orig_get_time)

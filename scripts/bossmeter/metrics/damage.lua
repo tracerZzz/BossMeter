@@ -119,17 +119,24 @@ function DamageCollector.AttachBoss(boss, collector)
         end
 
         local source_name
+        local source_icon
         if weapon then
             source_name = Attribution.GetSourceName(weapon, "武器")
+            source_icon = Attribution.ExtractIconMeta(weapon)
         elseif afflicter and afflicter ~= player then
             source_name = Attribution.GetSourceName(afflicter, "随从/召唤物")
+            source_icon = Attribution.ExtractIconMeta(afflicter)
         else
             source_name = Attribution.GetSourceName(data.cause, "徒手/技能")
+            if type(data.cause) == "string" and data.cause ~= "" then
+                source_icon = { prefab = data.cause }
+            end
         end
 
         collector:Record("damage_total", inst.GUID, pid, pname, dmg, source_name, now, pprefab, {
             touch_activity = true,
             combat_interaction = true,
+            source_icon = source_icon,
         })
 
         -- In DST, Health:SetVal pushes "death" BEFORE Health:DoDelta pushes "healthdelta".

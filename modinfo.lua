@@ -57,14 +57,17 @@ configuration_options = {
     },
     {
         name = "history_limit",
-        label = "历史战报缓存上限",
-        hover = "客户端最多保留最近多少场 Boss 战的战报记录",
+        label = "最大保存记录数",
+        hover = "最多保留最近多少场 Boss 战记录（滑动窗口机制，超出上限自动淘汰最早的记录；局内面板也可随时修改）",
         options = {
-            { description = "5 场", data = 5 },
             { description = "10 场", data = 10 },
             { description = "20 场", data = 20 },
+            { description = "30 场", data = 30 },
+            { description = "50 场 (默认)", data = 50 },
+            { description = "100 场", data = 100 },
+            { description = "200 场", data = 200 },
         },
-        default = 10,
+        default = 50,
     },
     {
         name = "combat_timeout",

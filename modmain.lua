@@ -10,7 +10,7 @@ local config = {
     hud_indicator = GetModConfigData("hud_indicator") ~= false,
     toggle_key = GetModConfigData("toggle_key") or "KEY_K",
     hud_position = GetModConfigData("hud_position") or "top_right",
-    history_limit = GetModConfigData("history_limit") or 10,
+    history_limit = GetModConfigData("history_limit") or 50,
     combat_timeout = GetModConfigData("combat_timeout") or 30,
 }
 
@@ -45,13 +45,22 @@ GLOBAL.BossMeter = {
 local client_store = Sync.NewClientStore(config.history_limit)
 Sync.Setup(env, collector, client_store, config)
 
--- Local UI testing helper: call BossMeter.SeedMockReports(4) in Local console
-GLOBAL.BossMeter.SeedMockReports = function(count)
-    local reports = MockData.GenerateReports(count or 4)
+GLOBAL.BossMeter.GetHistoryLimit = function()
+    return client_store.limit
+end
+GLOBAL.BossMeter.SetHistoryLimit = function(limit)
+    return Sync.SetHistoryLimit(client_store, limit, true)
+end
+
+-- Local UI testing helper: call BossMeter.SeedMockReports(20) or BossMeter.SeedMockReports(20, 10) in Local console.
+-- Respects client_store.limit sliding-window eviction (oldest reports are automatically evicted once limit is exceeded).
+GLOBAL.BossMeter.SeedMockReports = function(count, player_count)
+    local target_count = count or 4
+    local reports = MockData.GenerateReports(target_count, player_count)
     for _, summary in ipairs(reports) do
         Sync.AddReport(client_store, summary)
     end
-    return #reports
+    return #client_store.reports
 end
 
 -- Attach server-side Boss & Player collectors
@@ -105,13 +114,42 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
             end
         end)
 
+        table.insert(client_store.on_limit_callbacks, function()
+            if review_panel:IsVisible() then
+                review_panel:Refresh()
+            end
+        end)
+
+        Sync.LoadSavedHistoryLimit(client_store)
+
         local key_code = GLOBAL[config.toggle_key] or GLOBAL.KEY_K
         GLOBAL.TheInput:AddKeyUpHandler(key_code, function()
+            if GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd.textProcessorWidget ~= nil then
+                return
+            end
             local screen = GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd:GetActiveScreen()
             if not screen or screen.name ~= "HUD" then
                 return
             end
             review_panel:Toggle()
         end)
+
+        -- Left/Right arrow keys switch primary tabs (and flip History pages); Up/Down switch metrics in Timeline view
+        local function handle_panel_nav(method_name, dir)
+            if GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd.textProcessorWidget ~= nil then
+                return
+            end
+            local screen = GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd:GetActiveScreen()
+            if not screen or screen.name ~= "HUD" then
+                return
+            end
+            if review_panel:IsVisible() and review_panel[method_name] then
+                review_panel[method_name](review_panel, dir)
+            end
+        end
+        GLOBAL.TheInput:AddKeyUpHandler(GLOBAL.KEY_LEFT,  function() handle_panel_nav("OnNavigateHorizontal", -1) end)
+        GLOBAL.TheInput:AddKeyUpHandler(GLOBAL.KEY_RIGHT, function() handle_panel_nav("OnNavigateHorizontal",  1) end)
+        GLOBAL.TheInput:AddKeyUpHandler(GLOBAL.KEY_UP,    function() handle_panel_nav("OnNavigateVertical",   -1) end)
+        GLOBAL.TheInput:AddKeyUpHandler(GLOBAL.KEY_DOWN,  function() handle_panel_nav("OnNavigateVertical",    1) end)
     end)
 end

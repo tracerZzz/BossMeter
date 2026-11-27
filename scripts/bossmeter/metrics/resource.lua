@@ -5,9 +5,7 @@ local Attribution = require("bossmeter/metrics/attribution")
 
 local ResourceCollector = {}
 
-local NON_RENEWING_OPTS = { touch_activity = false }
-
---- Wrap Armor:TakeDamage to accurately track real armor durability loss.
+--- Wrap Armor:TakeDamage to accurately track real armor durability loss with icon metadata.
 function ResourceCollector.AttachArmorHook(env, collector)
     env.AddComponentPostInit("armor", function(armor)
         if not armor or type(armor.TakeDamage) ~= "function" then
@@ -26,6 +24,7 @@ function ResourceCollector.AttachArmorHook(env, collector)
 
             local prev_condition = (type(self.condition) == "number") and self.condition or 0
             local armor_name = Attribution.GetSourceName(inst, "护甲耐久")
+            local armor_icon = Attribution.ExtractIconMeta(inst)
 
             local r1, r2 = orig_take_damage(self, damage_amount)
 
@@ -35,7 +34,10 @@ function ResourceCollector.AttachArmorHook(env, collector)
                 local boss_id = Attribution.ResolveRelevantBoss(owner, collector)
                 if boss_id then
                     local pid, pname, pprefab = Attribution.GetPlayerInfo(owner)
-                    collector:Record("armor_loss", boss_id, pid, pname, actual_loss, armor_name, GetTime(), pprefab, NON_RENEWING_OPTS)
+                    collector:Record("armor_loss", boss_id, pid, pname, actual_loss, armor_name, GetTime(), pprefab, {
+                        touch_activity = false,
+                        source_icon = armor_icon,
+                    })
                 end
             end
 
@@ -44,7 +46,7 @@ function ResourceCollector.AttachArmorHook(env, collector)
     end)
 end
 
---- Wrap Healer:Heal to track healing item consumption and pass healer context to healthdelta.
+--- Wrap Healer:Heal to track healing item consumption and pass healer & icon context to healthdelta.
 function ResourceCollector.AttachHealerHook(env, collector)
     env.AddComponentPostInit("healer", function(healer)
         if not healer or type(healer.Heal) ~= "function" then
@@ -53,11 +55,14 @@ function ResourceCollector.AttachHealerHook(env, collector)
         local orig_heal = healer.Heal
         healer.Heal = function(self, target, doer)
             local item_name = Attribution.GetSourceName(self and self.inst, "治疗道具")
+            local item_icon = Attribution.ExtractIconMeta(self and self.inst)
             local prev_doer = target and target._bossmeter_heal_doer
             local prev_src = target and target._bossmeter_heal_source
+            local prev_icon = target and target._bossmeter_heal_icon
             if target then
                 target._bossmeter_heal_doer = doer
                 target._bossmeter_heal_source = item_name
+                target._bossmeter_heal_icon = item_icon
             end
 
             local ok, healed, reason = pcall(orig_heal, self, target, doer)
@@ -65,6 +70,7 @@ function ResourceCollector.AttachHealerHook(env, collector)
             if target then
                 target._bossmeter_heal_doer = prev_doer
                 target._bossmeter_heal_source = prev_src
+                target._bossmeter_heal_icon = prev_icon
             end
             if not ok then
                 error(healed, 0)
@@ -77,7 +83,10 @@ function ResourceCollector.AttachHealerHook(env, collector)
                         or (target and Attribution.ResolveRelevantBoss(target, collector))
                     if boss_id then
                         local pid, pname, pprefab = Attribution.GetPlayerInfo(user)
-                        collector:Record("consumables_used", boss_id, pid, pname, 1, item_name, GetTime(), pprefab, NON_RENEWING_OPTS)
+                        collector:Record("consumables_used", boss_id, pid, pname, 1, item_name, GetTime(), pprefab, {
+                            touch_activity = false,
+                            source_icon = item_icon,
+                        })
                     end
                 end
             end
@@ -97,8 +106,13 @@ function ResourceCollector.AttachPlayer(player, collector)
             return
         end
         local pid, pname, pprefab = Attribution.GetPlayerInfo(consumer)
-        local src = Attribution.GetSourceName(data and data.food, "食物")
-        collector:Record("consumables_used", boss_id, pid, pname, 1, src, GetTime(), pprefab, NON_RENEWING_OPTS)
+        local food = data and data.food
+        local src = Attribution.GetSourceName(food, "食物")
+        local icon_meta = Attribution.ExtractIconMeta(food)
+        collector:Record("consumables_used", boss_id, pid, pname, 1, src, GetTime(), pprefab, {
+            touch_activity = false,
+            source_icon = icon_meta,
+        })
     end)
 end
 

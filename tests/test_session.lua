@@ -133,4 +133,41 @@ return function(T)
         duration = 1.0,
         metrics = {},
     }), "always keep victory report")
+
+    -- Sliding-window history storage & runtime limit adjustment
+    T.assert_eq(Sync.NormalizeHistoryLimit(1), Sync.MIN_HISTORY_LIMIT, "clamp limit below min to 5")
+    T.assert_eq(Sync.NormalizeHistoryLimit(9999), Sync.MAX_HISTORY_LIMIT, "clamp limit above max to 500")
+    T.assert_eq(Sync.NormalizeHistoryLimit("invalid", 30), 30, "invalid limit falls back")
+
+    local win_store = Sync.NewClientStore(5)
+    for i = 1, 8 do
+        Sync.AddReport(win_store, { session_id = i, boss_name = "Boss" .. i })
+    end
+    T.assert_eq(#win_store.reports, 5, "sliding window caps stored reports at limit 5")
+    T.assert_eq(win_store.reports[1].session_id, 8, "newest report stays at index 1")
+    T.assert_eq(win_store.reports[5].session_id, 4, "oldest surviving report is #4 (1..3 evicted)")
+
+    local limit_cb_fired = 0
+    table.insert(win_store.on_limit_callbacks, function() limit_cb_fired = limit_cb_fired + 1 end)
+
+    -- Raising limit preserves existing reports and allows further growth
+    local raised, evicted_up = Sync.SetHistoryLimit(win_store, 10, false)
+    T.assert_eq(raised, 10, "limit raised to 10")
+    T.assert_eq(evicted_up, 0, "raising limit evicts 0 reports")
+    T.assert_eq(#win_store.reports, 5, "existing 5 reports preserved")
+    T.assert_eq(limit_cb_fired, 1, "limit callback fired on raise")
+
+    for i = 9, 12 do
+        Sync.AddReport(win_store, { session_id = i, boss_name = "Boss" .. i })
+    end
+    T.assert_eq(#win_store.reports, 9, "store grows cleanly up to new limit")
+    T.assert_eq(win_store.reports[1].session_id, 12, "newest is #12")
+
+    -- Lowering limit immediately evicts oldest tail entries
+    local lowered, evicted_down = Sync.SetHistoryLimit(win_store, 6, false)
+    T.assert_eq(lowered, 6, "limit lowered to 6")
+    T.assert_eq(evicted_down, 3, "3 oldest reports immediately evicted")
+    T.assert_eq(#win_store.reports, 6, "store trimmed to 6")
+    T.assert_eq(win_store.reports[1].session_id, 12, "newest #12 kept after trim")
+    T.assert_eq(win_store.reports[6].session_id, 7, "oldest surviving is #7 (4..6 evicted)")
 end

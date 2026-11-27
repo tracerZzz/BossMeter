@@ -96,6 +96,134 @@ function Attribution.GetSourceName(source_ent, fallback)
     return fallback or "未知来源"
 end
 
+--- Extract lightweight icon metadata from an entity so the client can render
+-- both vanilla and legacy Mod item/creature logos without relying on reverse name lookup.
+function Attribution.ExtractIconMeta(source_ent)
+    if type(source_ent) ~= "table" then
+        return nil
+    end
+    local meta = {}
+    local has_field = false
+    if type(source_ent.prefab) == "string" and source_ent.prefab ~= "" then
+        meta.prefab = source_ent.prefab
+        has_field = true
+    end
+    local inv = source_ent.components and source_ent.components.inventoryitem
+    if inv then
+        if type(inv.atlasname) == "string" and inv.atlasname ~= "" then
+            meta.atlas = inv.atlasname
+            has_field = true
+        end
+        if type(inv.imagename) == "string" and inv.imagename ~= "" then
+            meta.image = inv.imagename
+            has_field = true
+        end
+    end
+    return has_field and meta or nil
+end
+
+-- Generic, Boss-agnostic StateGraph state semantic classifier (works for all vanilla & Mod Bosses).
+-- Ordered from most specific skill categories to generic melee attacks so compound names like
+-- "attack_slam_pre", "attack_combo1", or "running_butt_pre" classify accurately.
+local GENERIC_SG_MOVE_RULES = {
+    { label = "震地冲击", patterns = { "pound", "slam", "stomp", "smash", "quake" } },
+    { label = "飞跃重压", patterns = { "leap", "jump", "butt", "pounce", "dive", "drop" } },
+    { label = "连击",     patterns = { "combo", "double", "triple", "multi", "flurry" } },
+    { label = "远程技能", patterns = { "laser", "beam", "breath", "flame", "spit", "spray", "shoot", "shot", "cannon", "lance", "throw", "toss", "lob", "projectile", "missile", "barrage", "torpedo" } },
+    { label = "冲锋突袭", patterns = { "charge", "dash", "rush", "roll", "spin", "ram", "tackle", "swoop", "lunge", "running", "^run$" } },
+    { label = "撕咬",     patterns = { "chomp", "bite" } },
+    { label = "横扫重击", patterns = { "claw", "swipe", "slash", "chop", "sweep", "whip", "tail", "tentacle" } },
+    { label = "范围技能", patterns = { "aoe", "nova", "burst", "explode", "eruption", "wave", "splash", "ring", "cast", "spell", "trap", "spike", "tantrum", "summon", "roar", "screech", "howl", "tornado", "storm", "meteor", "geyser" } },
+}
+
+local function classify_generic_sg_move(attacker)
+    local raw_state = attacker.sg and attacker.sg.currentstate and attacker.sg.currentstate.name
+    if type(raw_state) ~= "string" or raw_state == "" then
+        return nil
+    end
+    local state = string.lower(raw_state)
+    for _, rule in ipairs(GENERIC_SG_MOVE_RULES) do
+        for _, pat in ipairs(rule.patterns) do
+            if string.find(state, pat) then
+                return rule.label
+            end
+        end
+    end
+    if string.find(state, "^attack") or string.find(state, "^atk")
+        or string.find(state, "_attack$") or string.find(state, "_atk$") then
+        return attacker.enraged and "暴怒普攻" or "普通攻击"
+    end
+    return nil
+end
+
+local function get_distinct_weapon_label(weapon, base_name)
+    if type(weapon) ~= "table" then
+        return nil
+    end
+    local wname = nil
+    if weapon.GetDisplayName then
+        local ok, dname = pcall(weapon.GetDisplayName, weapon)
+        if ok and type(dname) == "string" and dname ~= "" and dname ~= "MISSING NAME" then
+            wname = dname
+        end
+    end
+    if not wname and type(weapon.prefab) == "string" and weapon.prefab ~= "" then
+        wname = lookup_localized_name(weapon.prefab)
+    end
+    if wname and wname ~= "" and wname ~= base_name then
+        return wname
+    end
+    return nil
+end
+
+--- Resolve detailed incoming attack source name and icon metadata using Boss-agnostic signals:
+--   1. GroundPounder component hook (`attacker._bossmeter_groundpound`) -> `<name>·震地冲击`
+--   2. Distinct named weapon/projectile in `attack_data.weapon` -> `<name>·<weapon>`
+--   3. Elemental combat stimuli (`attack_data.stimuli`: electric / fire)
+--   4. Generic StateGraph semantic pattern matching (for epic/Boss attackers only; minions stay clean)
+function Attribution.ResolveAttackSource(attacker, fallback, attack_data, is_boss)
+    local base_name = Attribution.GetSourceName(attacker, fallback or "Boss攻击")
+    local icon_meta = Attribution.ExtractIconMeta(attacker)
+
+    if type(attacker) ~= "table" then
+        return base_name, icon_meta
+    end
+
+    -- Layer 1: Engine component hook (GroundPounder) works on any vanilla/Mod Boss even on delayed outer rings
+    if attacker._bossmeter_groundpound then
+        return base_name .. "·震地冲击", icon_meta
+    end
+
+    -- Layer 2: Distinct named weapon/projectile entity carried in attacked payload
+    local weapon = attack_data and attack_data.weapon
+    if weapon and weapon ~= attacker then
+        local wname = get_distinct_weapon_label(weapon, base_name)
+        if wname then
+            local w_icon = Attribution.ExtractIconMeta(weapon)
+            return base_name .. "·" .. wname, w_icon or icon_meta
+        end
+    end
+
+    -- Layer 3: Combat stimuli (electric / fire)
+    local stimuli = attack_data and attack_data.stimuli
+    if stimuli == "electric" then
+        return base_name .. "·电击", icon_meta
+    elseif stimuli == "fire" then
+        return base_name .. "·火焰攻击", { tex = "icon_burnable.tex" }
+    end
+
+    -- Layer 4: Generic StateGraph semantic classification for Bosses (minions/hazards keep their own clean name)
+    local is_epic = is_boss or (attacker.HasTag and attacker:HasTag("epic"))
+    if is_epic then
+        local move_label = classify_generic_sg_move(attacker)
+        if move_label then
+            return base_name .. "·" .. move_label, icon_meta
+        end
+    end
+
+    return base_name, icon_meta
+end
+
 --- Compute actual health delta from a DST healthdelta event, clamping overkill/overheal.
 -- Uses (newpercent - oldpercent) * maxhealth when available; falls back to data.amount.
 function Attribution.CalcActualHealthDelta(inst, data)

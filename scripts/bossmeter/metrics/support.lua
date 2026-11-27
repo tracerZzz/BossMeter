@@ -33,13 +33,18 @@ local function snapshot_defenders(inventory, attacker, weapon)
                 and item.components.resistance:HasResistance(attacker, weapon)
                 and item.components.resistance.ShouldResistDamage
                 and item.components.resistance:ShouldResistDamage() then
-                return { { name = Attribution.GetSourceName(item, "护甲"), weight = 1 } }, 1
+                return { {
+                    name = Attribution.GetSourceName(item, "护甲"),
+                    icon = Attribution.ExtractIconMeta(item),
+                    weight = 1,
+                } }, 1
             end
             if item.components.armor and item.components.armor.GetAbsorption then
                 local absorb = item.components.armor:GetAbsorption(attacker, weapon)
                 if type(absorb) == "number" and absorb > 0 then
                     table.insert(defenders, {
                         name = Attribution.GetSourceName(item, "护甲"),
+                        icon = Attribution.ExtractIconMeta(item),
                         weight = absorb,
                     })
                     total_weight = total_weight + absorb
@@ -66,7 +71,10 @@ function SupportCollector.RecordMitigation(player, collector, absorbed, defender
         for _, d in ipairs(defenders) do
             local share = absorbed * (d.weight / total_weight)
             if share > 0 then
-                collector:Record("mitigation", boss_id, pid, pname, share, d.name, ts, pprefab, NON_RENEWING_OPTS)
+                collector:Record("mitigation", boss_id, pid, pname, share, d.name, ts, pprefab, {
+                    touch_activity = false,
+                    source_icon = d.icon,
+                })
             end
         end
     else
@@ -99,7 +107,8 @@ function SupportCollector.AttachInventoryHook(env, collector)
             local absorbed = before_total - after_total
             if absorbed > 0 then
                 local attacker_id = attacker and attacker.GUID
-                SupportCollector.RecordMitigation(inst, collector, absorbed, defenders, total_weight, attacker_id, GetTime())
+                SupportCollector.RecordMitigation(inst, collector, absorbed, defenders, total_weight, attacker_id,
+                    GetTime())
             end
 
             return leftover_dmg, leftover_spdmg
@@ -127,7 +136,14 @@ function SupportCollector.AttachPlayer(player, collector)
             or inst
         local pid, pname, pprefab = Attribution.GetPlayerInfo(healer)
         local src = inst._bossmeter_heal_source or Attribution.GetSourceName(data.cause, "治疗恢复")
-        collector:Record("healing_done", boss_id, pid, pname, effective_heal, src, GetTime(), pprefab, NON_RENEWING_OPTS)
+        local icon_meta = inst._bossmeter_heal_icon
+        if not icon_meta and type(data.cause) == "string" and data.cause ~= "" then
+            icon_meta = { prefab = data.cause }
+        end
+        collector:Record("healing_done", boss_id, pid, pname, effective_heal, src, GetTime(), pprefab, {
+            touch_activity = false,
+            source_icon = icon_meta,
+        })
     end)
 end
 

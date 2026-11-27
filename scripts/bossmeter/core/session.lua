@@ -12,6 +12,14 @@ local function get_world_day()
     return nil
 end
 
+local function get_world_day_time()
+    local world = rawget(_G, "TheWorld")
+    if world and world.state and type(world.state.time) == "number" then
+        return world.state.time
+    end
+    return nil
+end
+
 --- Create a new SessionManager.
 -- @param registry Registry instance
 function SessionManager.New(registry)
@@ -50,10 +58,12 @@ function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time
         entity = boss_entity,
         start_time = now,
         start_day = get_world_day(),
+        start_day_time = get_world_day_time(),
         last_activity_time = now,
         combat_players = {}, -- [player_id] = last_combat_time
         players = {},       -- [player_id] = { id = player_id, name = player_name, prefab = ... }
         metrics = {},       -- [metric_id] = { totals = { [player_id] = num }, sources = { [player_id] = { [src] = num } }, buckets = { [sec_idx] = { [player_id] = num } } }
+        source_icons = {},  -- [source_name] = { prefab = ..., atlas = ..., image = ..., tex = ... }
     }
     self.next_session_seq = self.next_session_seq + 1
     self.active_sessions[boss_id] = session
@@ -153,7 +163,7 @@ function SessionManager:RecordValue(boss_id, metric_id, player_id, player_name, 
         mdata.totals[pid] = prev + value
     end
 
-    -- Source breakdown
+    -- Source breakdown + optional deduplicated icon metadata for vanilla/Mod logos
     if source_name and source_name ~= "" then
         mdata.sources[pid] = mdata.sources[pid] or {}
         if metric_def.aggregation == "max" then
@@ -163,6 +173,9 @@ function SessionManager:RecordValue(boss_id, metric_id, player_id, player_name, 
             end
         else
             mdata.sources[pid][source_name] = (mdata.sources[pid][source_name] or 0) + value
+        end
+        if options and type(options.source_icon) == "table" and not session.source_icons[source_name] then
+            session.source_icons[source_name] = options.source_icon
         end
     end
 
@@ -210,12 +223,14 @@ function SessionManager:EndSession(boss_id, end_time, outcome)
         start_time = session.start_time,
         end_time = finish,
         start_day = session.start_day,
+        start_day_time = session.start_day_time,
         end_day = get_world_day() or session.start_day,
         duration = duration,
         outcome = outcome or "victory",
         players = session.players,
         metrics = {},
         metric_defs = {},
+        source_icons = session.source_icons,
     }
 
     local max_bucket = math.max(1, math.ceil(duration))

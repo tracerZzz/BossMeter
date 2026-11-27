@@ -40,6 +40,7 @@ function MetricsInit.RegisterBuiltins(collector)
         unit = "HP",
         aggregation = "sum",
         chart_type = "bar",
+        track_timeseries = true,
         order = 15,
         description = "Boss 战期间通过护甲吸收/抵消的伤害量",
     })
@@ -49,6 +50,7 @@ function MetricsInit.RegisterBuiltins(collector)
         unit = "次",
         aggregation = "sum",
         chart_type = "bar",
+        track_timeseries = true,
         order = 20,
         description = "Boss 战期间的死亡次数",
     })
@@ -72,6 +74,7 @@ function MetricsInit.RegisterBuiltins(collector)
         unit = "耐久",
         aggregation = "sum",
         chart_type = "bar",
+        track_timeseries = true,
         order = 10,
         description = "Boss 战期间护甲消耗的耐久度",
     })
@@ -81,6 +84,7 @@ function MetricsInit.RegisterBuiltins(collector)
         unit = "次",
         aggregation = "sum",
         chart_type = "bar",
+        track_timeseries = true,
         order = 20,
         description = "Boss 战期间消耗的食物与治疗道具次数",
     })
@@ -90,8 +94,10 @@ end
 function MetricsInit.AttachServerHooks(env, collector, config)
     local timeout = (config and config.combat_timeout) or 30
 
-    -- Attach component-level hooks for accurate combat, armor, mitigation, and healer tracking
+    -- Attach component-level hooks for accurate combat, fire, groundpound, armor, mitigation, and healer tracking
     DamageCollector.AttachCombatHook(env)
+    SurvivalCollector.AttachHealthFireHook(env)
+    SurvivalCollector.AttachGroundPoundHook(env)
     SupportCollector.AttachInventoryHook(env, collector)
     ResourceCollector.AttachArmorHook(env, collector)
     ResourceCollector.AttachHealerHook(env, collector)

@@ -8,18 +8,80 @@ local Sync = {}
 local RPC_NAMESPACE = "BossMeter"
 local CHUNK_SIZE = 4096
 
+Sync.MIN_HISTORY_LIMIT = 5
+Sync.MAX_HISTORY_LIMIT = 500
+Sync.DEFAULT_HISTORY_LIMIT = 50
+Sync.LIMIT_STORAGE_KEY = "bossmeter_history_limit"
+
+--- Clamp and integer-normalize a history limit into [MIN_HISTORY_LIMIT, MAX_HISTORY_LIMIT].
+function Sync.NormalizeHistoryLimit(limit, fallback)
+    local n = tonumber(limit)
+    if not n or n ~= n then
+        n = tonumber(fallback) or Sync.DEFAULT_HISTORY_LIMIT
+    end
+    n = math.floor(n + 0.5)
+    if n < Sync.MIN_HISTORY_LIMIT then
+        n = Sync.MIN_HISTORY_LIMIT
+    elseif n > Sync.MAX_HISTORY_LIMIT then
+        n = Sync.MAX_HISTORY_LIMIT
+    end
+    return n
+end
+
 function Sync.NewClientStore(history_limit)
     return {
-        limit = history_limit or 10,
+        limit = Sync.NormalizeHistoryLimit(history_limit, Sync.DEFAULT_HISTORY_LIMIT),
         reports = {},
         active_boss_name = nil,
         active_boss_prefab = nil,
         active_bosses = {},
         on_report_callbacks = {},
         on_state_callbacks = {},
+        on_limit_callbacks = {},
     }
 end
 
+--- Update the sliding-window history limit, immediately evicting the oldest records if over cap.
+-- @param store table
+-- @param new_limit number
+-- @param persist boolean|nil Persist locally via TheSim:SetPersistentString (default true)
+-- @return number normalized_limit, number evicted_count
+function Sync.SetHistoryLimit(store, new_limit, persist)
+    if not store then
+        return Sync.DEFAULT_HISTORY_LIMIT, 0
+    end
+    local limit = Sync.NormalizeHistoryLimit(new_limit, store.limit)
+    store.limit = limit
+    local evicted = 0
+    while #store.reports > store.limit do
+        table.remove(store.reports)
+        evicted = evicted + 1
+    end
+    if persist ~= false and TheSim and TheSim.SetPersistentString then
+        TheSim:SetPersistentString(Sync.LIMIT_STORAGE_KEY, tostring(limit), false)
+    end
+    for _, cb in ipairs(store.on_limit_callbacks or {}) do
+        cb(limit, evicted, store)
+    end
+    return limit, evicted
+end
+
+--- Load locally persisted history limit preference (overrides mod config default once user adjusts it in-panel).
+function Sync.LoadSavedHistoryLimit(store)
+    if not (store and TheSim and TheSim.GetPersistentString) then
+        return
+    end
+    TheSim:GetPersistentString(Sync.LIMIT_STORAGE_KEY, function(load_success, str)
+        if load_success and type(str) == "string" then
+            local saved = tonumber(str:match("^%s*(%d+)%s*$"))
+            if saved then
+                Sync.SetHistoryLimit(store, saved, false)
+            end
+        end
+    end)
+end
+
+--- Insert newest report at index 1 and evict oldest tail records beyond store.limit (FIFO sliding window).
 function Sync.AddReport(store, summary)
     if not summary then
         return
