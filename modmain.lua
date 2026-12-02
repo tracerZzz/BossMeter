@@ -121,6 +121,7 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
         end)
 
         Sync.LoadSavedHistoryLimit(client_store)
+        Sync.RequestHistorySync(env)
 
         local key_code = GLOBAL[config.toggle_key] or GLOBAL.KEY_K
         GLOBAL.TheInput:AddKeyUpHandler(key_code, function()

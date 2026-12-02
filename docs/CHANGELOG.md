@@ -6,6 +6,10 @@
 
 ## [Unreleased] - 总览表格交互重做、排序滚动、高光称号与暂隐 DPS
 
+- **地上/地下战报统一汇总与跨分片同步**（`session.lua` / `sync.lua` / `modmain.lua` / `review_panel.lua` / `test_sync.lua`）：
+  - 为每条战报生成全局唯一 `report_id` 与来源世界元信息（`shard_id` / `world_type` / `world_label`「地上 / 地下」），并在详情副标题中展示来源世界。
+  - 新增服务端历史存储与去重逻辑（`Sync.NewServerStore` / `Sync.GetReportId` / `Sync.ExportReportsOldestFirst`），以及 `ShardSyncReport` / `ShardRequestHistory` 跨分片 Shard ModRPC，实现 Master 与 Caves 战报实时双向汇总与自动补齐。
+  - 新增 `RequestHistorySync` 服务端 RPC，客户端每次加载/切换世界分片时自动拉取完整战报列表；同时在 Master `world` 挂载 `OnSave` / `OnLoad` 持久化历史战报，确保上下洞穴与重进存档后数据完全一致。
 - **图鉴风边框、表头下拉筛选分页、总览防溢出与专注游戏时间轴折线图重构**（`review_panel.lua` / `line_chart.lua` / `native_assets.lua` / `session.lua` / `metrics/init.lua` / `history_query.lua` / `modmain.lua` / `modinfo.lua`）：
   - **外框与图标精简**：面板改用官方图鉴 `TEMPLATES.RectangleWindow` 简洁金边 + 半透明深棕底区别于 Tab 界面；简化列表与详情 Boss 图标去掉多余三层套框；关闭按钮改用矢量交叉 `X` 图标；修复相邻单元格滑动时悬浮卡片偶发消失的问题。
   - **历史列表（8 列 + 4 列筛选 + 分页 + 滑动窗口上限可调）**：标题居中，新增「团队承伤」「团队治疗」两列，在表头集成「Boss / 结果 / 游戏天数 / 参战人数（按玩家）」漏斗下拉筛选与「重置筛选」按钮；每页 7 条分页；`modinfo.lua` 配置项改为「最大保存记录数」（`10/20/30/50(默认)/100/200` 场），历史列表左下角新增局内「上限」快捷设置弹层（支持常用预设与 ±5 微调，范围 `5–500` 场，本地持久化），采用 FIFO 滑动窗口机制（新战报插队首、超出上限或调低上限时自动淘汰最旧记录），并修复 `SeedMockReports` 绕过上限覆写 `store.limit` 的测试偏差。

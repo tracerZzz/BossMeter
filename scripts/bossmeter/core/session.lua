@@ -20,6 +20,24 @@ local function get_world_day_time()
     return nil
 end
 
+local function get_world_shard_info()
+    local shard = rawget(_G, "TheShard")
+    local world = rawget(_G, "TheWorld")
+    local shard_id = (shard and shard.GetShardId and shard:GetShardId()) or "1"
+    local world_type = "master"
+    local world_label = "地上"
+
+    if world and world.HasTag and world:HasTag("cave") then
+        world_type = "caves"
+        world_label = "地下"
+    elseif shard and shard.IsSecondary and shard:IsSecondary() then
+        world_type = "caves"
+        world_label = "地下"
+    end
+
+    return tostring(shard_id), world_type, world_label
+end
+
 --- Create a new SessionManager.
 -- @param registry Registry instance
 function SessionManager.New(registry)
@@ -214,7 +232,19 @@ function SessionManager:EndSession(boss_id, end_time, outcome)
     end
     local duration = math.max(1, finish - session.start_time)
 
+    local shard_id, world_type, world_label = get_world_shard_info()
+    local report_id = string.format("%s:%s:%s:%.2f",
+        shard_id,
+        tostring(session.session_id),
+        tostring(session.boss_id),
+        tonumber(finish) or 0
+    )
+
     local summary = {
+        report_id = report_id,
+        shard_id = shard_id,
+        world_type = world_type,
+        world_label = world_label,
         session_id = session.session_id,
         boss_id = session.boss_id,
         boss_prefab = session.boss_prefab,

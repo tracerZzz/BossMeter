@@ -25,7 +25,7 @@
 - **采集阶段（服务端内存）**：战斗期间所有事件采集与每秒时间桶采样（`buckets`）仅在服务端内存中完成，不进行高频网络同步。
 - **状态心跳（`BossState` RPC）**：会话开始/结束时向客户端发送轻量状态通知，驱动 HUD 极简提示；携带 `boss_id` 以支持多 Boss 同场。
 - **战后结算（`SyncChunk` RPC）**：Boss 战结束且通过 `Sync.ShouldBroadcastReport` 过滤后，服务端使用无 `loadstring` 依赖的 JSON 编解码器（`serializer.lua`）序列化 `SessionSummary` 并分片（4096 字节/片）推送给客户端缓存与渲染。
-- **双分片天然适配**：Master 与 Caves 各自运行独立服务端实例，Boss 所在分片直接向该分片玩家下发战报。
+- **双分片统一汇总与持久化（Master <-> Caves）**：Master 与 Caves 各自采集本地 Boss 战，战报生成时携带全局唯一 `report_id` 与来源世界标签（`地上`/`地下`），通过 `ShardSyncReport` / `ShardRequestHistory` Shard ModRPC 在 Master 与从分片间双向汇总并由 Master 随 `world` 存档持久化；客户端进入或切换分片时通过 `RequestHistorySync` 自动向当前分片服务端拉取完整战报列表，确保上下洞穴界面数据完全一致。
 
 ---
 
@@ -74,7 +74,8 @@ BossMeter/
     ├── test_serializer.lua         # 序列化与分片重组测试
     ├── test_collectors.lua         # 7 项内置指标采集器与 DST 组件钩子测试
     ├── test_awards.lua             # 战后高光称号计算与阈值/平局测试
-    └── test_history_query.lua      # 历史战报搜索与分页逻辑测试
+    ├── test_history_query.lua      # 历史战报搜索与分页逻辑测试
+    └── test_sync.lua               # 跨分片汇总同步、去重、客户端切换拉取与存档恢复测试
 ```
 
 ---

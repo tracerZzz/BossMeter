@@ -28,16 +28,50 @@ function Sync.NormalizeHistoryLimit(limit, fallback)
     return n
 end
 
+function Sync.GetReportId(summary)
+    if type(summary) ~= "table" then
+        return ""
+    end
+    if type(summary.report_id) == "string" and summary.report_id ~= "" then
+        return summary.report_id
+    end
+    return string.format("%s:%s:%s:%.2f",
+        tostring(summary.shard_id or "local"),
+        tostring(summary.session_id or 0),
+        tostring(summary.boss_id or 0),
+        tonumber(summary.end_time or 0) or 0
+    )
+end
+
+local function ensure_report_id_index(store)
+    if not store.report_ids then
+        store.report_ids = {}
+        for _, r in ipairs(store.reports or {}) do
+            store.report_ids[Sync.GetReportId(r)] = true
+        end
+    end
+    return store.report_ids
+end
+
 function Sync.NewClientStore(history_limit)
     return {
         limit = Sync.NormalizeHistoryLimit(history_limit, Sync.DEFAULT_HISTORY_LIMIT),
         reports = {},
+        report_ids = {},
         active_boss_name = nil,
         active_boss_prefab = nil,
         active_bosses = {},
         on_report_callbacks = {},
         on_state_callbacks = {},
         on_limit_callbacks = {},
+    }
+end
+
+function Sync.NewServerStore(history_limit)
+    return {
+        limit = Sync.NormalizeHistoryLimit(history_limit, Sync.DEFAULT_HISTORY_LIMIT),
+        reports = {},
+        report_ids = {},
     }
 end
 
@@ -52,9 +86,13 @@ function Sync.SetHistoryLimit(store, new_limit, persist)
     end
     local limit = Sync.NormalizeHistoryLimit(new_limit, store.limit)
     store.limit = limit
+    local id_index = ensure_report_id_index(store)
     local evicted = 0
     while #store.reports > store.limit do
-        table.remove(store.reports)
+        local removed = table.remove(store.reports)
+        if removed then
+            id_index[Sync.GetReportId(removed)] = nil
+        end
         evicted = evicted + 1
     end
     if persist ~= false and TheSim and TheSim.SetPersistentString then
@@ -81,18 +119,43 @@ function Sync.LoadSavedHistoryLimit(store)
     end)
 end
 
---- Insert newest report at index 1 and evict oldest tail records beyond store.limit (FIFO sliding window).
+--- Insert newest report at index 1 with deduplication, evicting oldest tail records beyond store.limit.
+-- @return boolean added
 function Sync.AddReport(store, summary)
-    if not summary then
-        return
+    if not store or type(summary) ~= "table" then
+        return false
     end
+    local id_index = ensure_report_id_index(store)
+    local rid = Sync.GetReportId(summary)
+    if id_index[rid] then
+        return false
+    end
+    id_index[rid] = true
     table.insert(store.reports, 1, summary)
     while #store.reports > store.limit do
-        table.remove(store.reports)
+        local removed = table.remove(store.reports)
+        if removed then
+            id_index[Sync.GetReportId(removed)] = nil
+        end
     end
-    for _, cb in ipairs(store.on_report_callbacks) do
+    for _, cb in ipairs(store.on_report_callbacks or {}) do
         cb(summary, store)
     end
+    return true
+end
+
+--- Export reports ordered from oldest to newest so sequential AddReport reproduces newest-first order.
+function Sync.ExportReportsOldestFirst(store, max_count)
+    local out = {}
+    if not store or not store.reports then
+        return out
+    end
+    local total = #store.reports
+    local count = max_count and math.min(total, max_count) or total
+    for i = count, 1, -1 do
+        table.insert(out, store.reports[i])
+    end
+    return out
 end
 
 function Sync.SetBossState(store, state, boss_name, boss_id, boss_prefab)
@@ -178,18 +241,167 @@ local function format_hotkey_label(toggle_key)
     return "K"
 end
 
---- Register Client ModRPC handlers and hook Server Collector callbacks.
+local function get_local_shard_id()
+    local shard = rawget(_G, "TheShard")
+    if shard and shard.GetShardId then
+        local id = shard:GetShardId()
+        if id ~= nil and id ~= "" then
+            return tostring(id)
+        end
+    end
+    return "1"
+end
+
+local function is_master_shard()
+    local fn = rawget(_G, "Shard_IsMaster")
+    if type(fn) == "function" then
+        return fn()
+    end
+    local shard = rawget(_G, "TheShard")
+    if shard and shard.IsSecondary then
+        return not shard:IsSecondary()
+    end
+    return true
+end
+
+local function get_master_shard_id()
+    local shard_ids = rawget(_G, "SHARDID")
+    return (shard_ids and shard_ids.MASTER) or "1"
+end
+
+local function ensure_report_metadata(summary)
+    if type(summary) ~= "table" then
+        return
+    end
+    if not summary.shard_id then
+        summary.shard_id = get_local_shard_id()
+    end
+    if not summary.world_type or not summary.world_label then
+        local world = rawget(_G, "TheWorld")
+        local shard = rawget(_G, "TheShard")
+        if (world and world.HasTag and world:HasTag("cave"))
+            or (shard and shard.IsSecondary and shard:IsSecondary()) then
+            summary.world_type = summary.world_type or "caves"
+            summary.world_label = summary.world_label or "地下"
+        else
+            summary.world_type = summary.world_type or "master"
+            summary.world_label = summary.world_label or "地上"
+        end
+    end
+    if not summary.report_id or summary.report_id == "" then
+        summary.report_id = Sync.GetReportId(summary)
+    end
+end
+
+--- Request full history sync from the currently connected shard server.
+function Sync.RequestHistorySync(env)
+    if not (env and env.SendModRPCToServer and env.GetModRPC) then
+        return
+    end
+    local rpc = env.GetModRPC(RPC_NAMESPACE, "RequestHistorySync")
+    if rpc then
+        env.SendModRPCToServer(rpc)
+    end
+end
+
+--- Register Client, Server, and Shard ModRPC handlers and hook Server Collector callbacks.
 function Sync.Setup(env, collector, store, config)
-    local reassembler = Serializer.NewReassembler()
+    local client_reassembler = Serializer.NewReassembler()
+    local shard_reassembler = Serializer.NewReassembler()
     local next_msg_id = 1
     local key_label = format_hotkey_label(config and config.toggle_key)
 
+    local server_limit = math.max(
+        Sync.NormalizeHistoryLimit(config and config.history_limit, Sync.DEFAULT_HISTORY_LIMIT),
+        100
+    )
+    local server_store = Sync.NewServerStore(server_limit)
+    if store then
+        store._server_store = server_store
+    end
+
+    local function next_scoped_msg_id()
+        local id = string.format("%s:%d", get_local_shard_id(), next_msg_id)
+        next_msg_id = next_msg_id + 1
+        return id
+    end
+
+    local function send_report_to_client(target_userid, summary)
+        if not (env.SendModRPCToClient and env.GetClientModRPC) then
+            return
+        end
+        local rpc = env.GetClientModRPC(RPC_NAMESPACE, "SyncChunk")
+        if not rpc then
+            return
+        end
+        local encoded = Serializer.Encode(summary)
+        local chunks = Serializer.ChunkPayload(encoded, CHUNK_SIZE)
+        local msg_id = next_scoped_msg_id()
+        local total = #chunks
+        for idx, chunk in ipairs(chunks) do
+            env.SendModRPCToClient(rpc, target_userid, msg_id, idx, total, chunk)
+        end
+    end
+
+    local function send_report_to_shard(target_shard_id, summary)
+        if not (env.SendModRPCToShard and env.GetShardModRPC) then
+            return
+        end
+        local rpc = env.GetShardModRPC(RPC_NAMESPACE, "ShardSyncReport")
+        if not rpc then
+            return
+        end
+        local encoded = Serializer.Encode(summary)
+        local chunks = Serializer.ChunkPayload(encoded, CHUNK_SIZE)
+        local msg_id = next_scoped_msg_id()
+        local total = #chunks
+        for idx, chunk in ipairs(chunks) do
+            env.SendModRPCToShard(rpc, target_shard_id, msg_id, idx, total, chunk)
+        end
+    end
+
+    local function forward_report_to_other_shards(summary, exclude_shard_id)
+        local get_shards = rawget(_G, "Shard_GetConnectedShards")
+        if type(get_shards) == "function" then
+            local connected = get_shards() or {}
+            local excl = exclude_shard_id ~= nil and tostring(exclude_shard_id) or nil
+            for sid, _ in pairs(connected) do
+                if tostring(sid) ~= excl then
+                    send_report_to_shard(sid, summary)
+                end
+            end
+        elseif exclude_shard_id == nil then
+            send_report_to_shard(nil, summary)
+        end
+    end
+
+    local function sync_history_to_client(player)
+        if not (player and player.userid) then
+            return
+        end
+        local ordered = Sync.ExportReportsOldestFirst(server_store)
+        for _, summary in ipairs(ordered) do
+            send_report_to_client(player.userid, summary)
+        end
+    end
+
+    local function sync_history_to_shard(target_shard_id)
+        if target_shard_id == nil then
+            return
+        end
+        local ordered = Sync.ExportReportsOldestFirst(server_store)
+        for _, summary in ipairs(ordered) do
+            send_report_to_shard(target_shard_id, summary)
+        end
+    end
+
+    -- Client-side handlers
     env.AddClientModRPCHandler(RPC_NAMESPACE, "BossState", function(state, boss_name, boss_id, boss_prefab)
         Sync.SetBossState(store, state, boss_name, boss_id, boss_prefab)
     end)
 
     env.AddClientModRPCHandler(RPC_NAMESPACE, "SyncChunk", function(msg_id, idx, total, data)
-        local full_payload = reassembler:Push(msg_id, idx, total, data)
+        local full_payload = client_reassembler:Push(msg_id, idx, total, data)
         if full_payload then
             local ok, summary = Serializer.Decode(full_payload)
             if ok and type(summary) == "table" then
@@ -198,8 +410,104 @@ function Sync.Setup(env, collector, store, config)
         end
     end)
 
-    -- Server-side broadcast hooks
-    if TheNet and TheNet:GetIsServer() then
+    -- Server-side client-request handler (triggered when a player enters or switches to this shard)
+    if env.AddModRPCHandler then
+        env.AddModRPCHandler(RPC_NAMESPACE, "RequestHistorySync", function(player)
+            local net = rawget(_G, "TheNet")
+            if net and net:GetIsServer() then
+                sync_history_to_client(player)
+            end
+        end)
+    end
+
+    -- Server-side cross-shard handlers (Master <-> Caves unified history)
+    if env.AddShardModRPCHandler then
+        env.AddShardModRPCHandler(RPC_NAMESPACE, "ShardSyncReport", function(sender_shard_id, msg_id, idx, total, data)
+            local net = rawget(_G, "TheNet")
+            if not (net and net:GetIsServer()) then
+                return
+            end
+            local scoped_id = tostring(sender_shard_id or "remote") .. ":" .. tostring(msg_id)
+            local full_payload = shard_reassembler:Push(scoped_id, idx, total, data)
+            if not full_payload then
+                return
+            end
+            local ok, summary = Serializer.Decode(full_payload)
+            if ok and type(summary) == "table" then
+                ensure_report_metadata(summary)
+                local added = Sync.AddReport(server_store, summary)
+                if added then
+                    send_report_to_client(nil, summary)
+                    if is_master_shard() then
+                        forward_report_to_other_shards(summary, sender_shard_id)
+                    end
+                end
+            end
+        end)
+
+        env.AddShardModRPCHandler(RPC_NAMESPACE, "ShardRequestHistory", function(sender_shard_id)
+            local net = rawget(_G, "TheNet")
+            if net and net:GetIsServer() and is_master_shard() and sender_shard_id ~= nil then
+                sync_history_to_shard(sender_shard_id)
+            end
+        end)
+    end
+
+    -- Server-side broadcast & world persistence hooks
+    local net = rawget(_G, "TheNet")
+    if net and net:GetIsServer() then
+        if env.AddPrefabPostInit then
+            env.AddPrefabPostInit("world", function(inst)
+                if is_master_shard() then
+                    local prev_onsave = inst.OnSave
+                    inst.OnSave = function(w, data)
+                        if prev_onsave then
+                            prev_onsave(w, data)
+                        end
+                        if data and #server_store.reports > 0 then
+                            local ok, encoded = pcall(Serializer.Encode, Sync.ExportReportsOldestFirst(server_store))
+                            if ok and type(encoded) == "string" then
+                                data.bossmeter_history_json = encoded
+                            end
+                        end
+                    end
+
+                    local prev_onload = inst.OnLoad
+                    inst.OnLoad = function(w, data)
+                        if prev_onload then
+                            prev_onload(w, data)
+                        end
+                        if data and type(data.bossmeter_history_json) == "string" then
+                            local ok, decoded = Serializer.Decode(data.bossmeter_history_json)
+                            if ok and type(decoded) == "table" then
+                                for _, summary in ipairs(decoded) do
+                                    if type(summary) == "table" then
+                                        ensure_report_metadata(summary)
+                                        Sync.AddReport(server_store, summary)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                else
+                    -- Secondary shard (e.g. Caves): pull unified history from Master once ready
+                    local function request_master_history()
+                        if env.SendModRPCToShard and env.GetShardModRPC then
+                            local rpc = env.GetShardModRPC(RPC_NAMESPACE, "ShardRequestHistory")
+                            if rpc then
+                                env.SendModRPCToShard(rpc, get_master_shard_id())
+                            end
+                        end
+                    end
+                    if inst.DoTaskInTime then
+                        inst:DoTaskInTime(1, request_master_history)
+                    else
+                        request_master_history()
+                    end
+                end
+            end)
+        end
+
         collector:OnSessionStart(function(session)
             env.SendModRPCToClient(
                 env.GetClientModRPC(RPC_NAMESPACE, "BossState"),
@@ -224,6 +532,7 @@ function Sync.Setup(env, collector, store, config)
 
             -- Only push meaningful reports (filter out stray accidental hits)
             if Sync.ShouldBroadcastReport(summary) then
+                ensure_report_metadata(summary)
                 local outcome_str = OUTCOME_LABELS[summary.outcome] or tostring(summary.outcome)
                 local total_dmg = (summary.metrics and summary.metrics["damage_total"] and summary.metrics["damage_total"].grand_total) or 0
                 broadcast_chat_notice(string.format(
@@ -235,14 +544,13 @@ function Sync.Setup(env, collector, store, config)
                     key_label
                 ))
 
-                local encoded = Serializer.Encode(summary)
-                local chunks = Serializer.ChunkPayload(encoded, CHUNK_SIZE)
-                local msg_id = next_msg_id
-                next_msg_id = next_msg_id + 1
-                local total = #chunks
-                local rpc = env.GetClientModRPC(RPC_NAMESPACE, "SyncChunk")
-                for idx, chunk in ipairs(chunks) do
-                    env.SendModRPCToClient(rpc, nil, msg_id, idx, total, chunk)
+                Sync.AddReport(server_store, summary)
+                send_report_to_client(nil, summary)
+
+                if is_master_shard() then
+                    forward_report_to_other_shards(summary, nil)
+                else
+                    send_report_to_shard(get_master_shard_id(), summary)
                 end
             end
         end)

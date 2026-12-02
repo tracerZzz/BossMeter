@@ -1829,7 +1829,14 @@ function ReviewPanel:Refresh()
     local player_cnt = 0
     for _ in pairs(report.players or {}) do player_cnt = player_cnt + 1 end
     local day_str = format_day_range(report)
-    local meta_prefix = day_str and (day_str .. "   ·   ") or ""
+    local meta_parts = {}
+    if type(report.world_label) == "string" and report.world_label ~= "" then
+        table.insert(meta_parts, report.world_label)
+    end
+    if day_str then
+        table.insert(meta_parts, day_str)
+    end
+    local meta_prefix = #meta_parts > 0 and (table.concat(meta_parts, "   ·   ") .. "   ·   ") or ""
     self.meta_txt:SetHAlign(ANCHOR_LEFT)
     self.meta_txt:SetRegionSize(560, 20)
     self.meta_txt:SetPosition(-86, 210, 0)

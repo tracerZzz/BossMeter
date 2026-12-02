@@ -46,6 +46,7 @@ local suites = {
     "test_collectors",
     "test_awards",
     "test_history_query",
+    "test_sync",
 }
 
 for _, name in ipairs(suites) do
