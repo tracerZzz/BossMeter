@@ -119,8 +119,50 @@ function Sync.LoadSavedHistoryLimit(store)
     end)
 end
 
+--- Build a lightweight summary-only copy of a SessionSummary (strips per-second series & source breakdowns).
+function Sync.BuildSummaryOnly(summary)
+    if type(summary) ~= "table" then
+        return summary
+    end
+    local slim = {
+        report_id = summary.report_id,
+        shard_id = summary.shard_id,
+        world_type = summary.world_type,
+        world_label = summary.world_label,
+        session_id = summary.session_id,
+        boss_id = summary.boss_id,
+        boss_prefab = summary.boss_prefab,
+        boss_name = summary.boss_name,
+        boss_max_hp = summary.boss_max_hp,
+        start_time = summary.start_time,
+        end_time = summary.end_time,
+        start_day = summary.start_day,
+        start_day_time = summary.start_day_time,
+        end_day = summary.end_day,
+        duration = summary.duration,
+        pause_gaps = summary.pause_gaps,
+        outcome = summary.outcome,
+        players = summary.players,
+        metric_defs = summary.metric_defs,
+        metrics = {},
+        _is_summary_only = true,
+    }
+    for metric_id, m in pairs(summary.metrics or {}) do
+        slim.metrics[metric_id] = {
+            grand_total = m.grand_total,
+            totals = m.totals,
+            rates = m.rates,
+            shares = m.shares,
+            active_dps = m.active_dps,
+            active_seconds = m.active_seconds,
+        }
+    end
+    return slim
+end
+
 --- Insert newest report at index 1 with deduplication, evicting oldest tail records beyond store.limit.
--- @return boolean added
+-- If an existing entry is summary-only and the incoming report is full, upgrades it in-place.
+-- @return boolean added_or_upgraded
 function Sync.AddReport(store, summary)
     if not store or type(summary) ~= "table" then
         return false
@@ -128,6 +170,17 @@ function Sync.AddReport(store, summary)
     local id_index = ensure_report_id_index(store)
     local rid = Sync.GetReportId(summary)
     if id_index[rid] then
+        if not summary._is_summary_only then
+            for i, existing in ipairs(store.reports) do
+                if Sync.GetReportId(existing) == rid and existing._is_summary_only then
+                    store.reports[i] = summary
+                    for _, cb in ipairs(store.on_report_callbacks or {}) do
+                        cb(summary, store)
+                    end
+                    return true
+                end
+            end
+        end
         return false
     end
     id_index[rid] = true
@@ -293,14 +346,37 @@ local function ensure_report_metadata(summary)
     end
 end
 
---- Request full history sync from the currently connected shard server.
-function Sync.RequestHistorySync(env)
+--- Request incremental history summary sync from the currently connected shard server.
+function Sync.RequestHistorySync(env, store)
     if not (env and env.SendModRPCToServer and env.GetModRPC) then
         return
     end
     local rpc = env.GetModRPC(RPC_NAMESPACE, "RequestHistorySync")
+    if not rpc then
+        return
+    end
+    local known_json = ""
+    if store and store.reports and #store.reports > 0 then
+        local ids = {}
+        for _, r in ipairs(store.reports) do
+            table.insert(ids, Sync.GetReportId(r))
+            if #ids >= 100 then
+                break
+            end
+        end
+        known_json = Serializer.Encode(ids)
+    end
+    env.SendModRPCToServer(rpc, known_json)
+end
+
+--- Request full detail payload (series & source breakdowns) for a specific report_id.
+function Sync.RequestReportDetail(env, report_id)
+    if not (env and env.SendModRPCToServer and env.GetModRPC) or not report_id then
+        return
+    end
+    local rpc = env.GetModRPC(RPC_NAMESPACE, "RequestReportDetail")
     if rpc then
-        env.SendModRPCToServer(rpc)
+        env.SendModRPCToServer(rpc, tostring(report_id))
     end
 end
 
@@ -311,10 +387,7 @@ function Sync.Setup(env, collector, store, config)
     local next_msg_id = 1
     local key_label = format_hotkey_label(config and config.toggle_key)
 
-    local server_limit = math.max(
-        Sync.NormalizeHistoryLimit(config and config.history_limit, Sync.DEFAULT_HISTORY_LIMIT),
-        100
-    )
+    local server_limit = Sync.NormalizeHistoryLimit(config and config.history_limit, Sync.DEFAULT_HISTORY_LIMIT)
     local server_store = Sync.NewServerStore(server_limit)
     if store then
         store._server_store = server_store
@@ -375,13 +448,52 @@ function Sync.Setup(env, collector, store, config)
         end
     end
 
-    local function sync_history_to_client(player)
+    local function sync_history_to_client(player, known_ids_json)
         if not (player and player.userid) then
             return
         end
+        local known_set = {}
+        if type(known_ids_json) == "string" and known_ids_json ~= "" then
+            local ok, ids = Serializer.Decode(known_ids_json)
+            if ok and type(ids) == "table" then
+                for _, rid in ipairs(ids) do
+                    known_set[tostring(rid)] = true
+                end
+            end
+        end
+
         local ordered = Sync.ExportReportsOldestFirst(server_store)
+        local missing = {}
         for _, summary in ipairs(ordered) do
-            send_report_to_client(player.userid, summary)
+            local rid = Sync.GetReportId(summary)
+            if not known_set[rid] then
+                table.insert(missing, Sync.BuildSummaryOnly(summary))
+            end
+        end
+        if #missing == 0 then
+            return
+        end
+
+        local world = rawget(_G, "TheWorld")
+        if world and world.DoTaskInTime then
+            local idx = 1
+            local target_uid = player.userid
+            local function send_next()
+                local item = missing[idx]
+                if not item then
+                    return
+                end
+                send_report_to_client(target_uid, item)
+                idx = idx + 1
+                if idx <= #missing then
+                    world:DoTaskInTime(0.05, send_next)
+                end
+            end
+            world:DoTaskInTime(0, send_next)
+        else
+            for _, item in ipairs(missing) do
+                send_report_to_client(player.userid, item)
+            end
         end
     end
 
@@ -410,12 +522,26 @@ function Sync.Setup(env, collector, store, config)
         end
     end)
 
-    -- Server-side client-request handler (triggered when a player enters or switches to this shard)
+    -- Server-side client-request handlers (triggered when a player enters/switches shard or opens a detail view)
     if env.AddModRPCHandler then
-        env.AddModRPCHandler(RPC_NAMESPACE, "RequestHistorySync", function(player)
+        env.AddModRPCHandler(RPC_NAMESPACE, "RequestHistorySync", function(player, known_ids_json)
             local net = rawget(_G, "TheNet")
             if net and net:GetIsServer() then
-                sync_history_to_client(player)
+                sync_history_to_client(player, known_ids_json)
+            end
+        end)
+
+        env.AddModRPCHandler(RPC_NAMESPACE, "RequestReportDetail", function(player, report_id)
+            local net = rawget(_G, "TheNet")
+            if not (net and net:GetIsServer()) or not (player and player.userid) or not report_id then
+                return
+            end
+            local rid_str = tostring(report_id)
+            for _, summary in ipairs(server_store.reports or {}) do
+                if Sync.GetReportId(summary) == rid_str then
+                    send_report_to_client(player.userid, summary)
+                    return
+                end
             end
         end)
     end
@@ -508,7 +634,7 @@ function Sync.Setup(env, collector, store, config)
             end)
         end
 
-        collector:OnSessionStart(function(session)
+        collector:OnSessionStart(function(session, resumed)
             env.SendModRPCToClient(
                 env.GetClientModRPC(RPC_NAMESPACE, "BossState"),
                 nil,
@@ -517,8 +643,23 @@ function Sync.Setup(env, collector, store, config)
                 session.boss_id,
                 session.boss_prefab
             )
-            broadcast_chat_notice(string.format("[BossMeter] 开始记录 Boss 战：%s", tostring(session.boss_name or "Boss")))
+            if not resumed then
+                broadcast_chat_notice(string.format("[BossMeter] 开始记录 Boss 战：%s", tostring(session.boss_name or "Boss")))
+            end
         end)
+
+        if collector.OnSessionPause then
+            collector:OnSessionPause(function(session)
+                env.SendModRPCToClient(
+                    env.GetClientModRPC(RPC_NAMESPACE, "BossState"),
+                    nil,
+                    "end",
+                    session.boss_name,
+                    session.boss_id,
+                    session.boss_prefab
+                )
+            end)
+        end
 
         collector:OnSessionEnd(function(summary)
             env.SendModRPCToClient(

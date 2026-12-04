@@ -222,11 +222,12 @@ function LineChart:ClearHover(owner)
     end
 end
 
-function LineChart:SetData(series_list, duration, time_meta, unit)
+function LineChart:SetData(series_list, duration, time_meta, unit, pause_gaps)
     self._series_list = series_list or {}
     self._duration = duration or 0
     self._time_meta = time_meta
     self._unit = unit or ""
+    self._pause_gaps = pause_gaps
     self:ClearHover()
     self:Redraw()
 end
@@ -515,6 +516,29 @@ function LineChart:Redraw()
         end
         t_lbl:SetColour(0.80, 0.76, 0.66, 0.92)
         t_lbl:SetClickable(false)
+    end
+
+    -- Shaded out-of-combat ("脱战") gap bands for resumed timeout sessions
+    if self._pause_gaps and span_sec > 0 then
+        for _, gap in ipairs(self._pause_gaps) do
+            local f1 = math.max(0, math.min(1, (gap.start_offset or 0) / span_sec))
+            local f2 = math.max(0, math.min(1, (gap.end_offset or 0) / span_sec))
+            if f2 > f1 then
+                local gw = math.max(4, (f2 - f1) * plot_w)
+                local gx = origin_x + ((f1 + f2) / 2) * plot_w
+                local band = self.canvas:AddChild(Image("images/global.xml", "square.tex"))
+                band:SetSize(gw, plot_h)
+                band:SetPosition(gx, origin_y + plot_h / 2, 0)
+                band:SetTint(0.24, 0.28, 0.38, 0.28)
+                band:SetClickable(false)
+                if gw >= 26 then
+                    local glbl = self.canvas:AddChild(Text(BODYTEXTFONT, 11, "脱战"))
+                    glbl:SetPosition(gx, origin_y + plot_h - 10, 0)
+                    glbl:SetColour(0.72, 0.80, 0.92, 0.88)
+                    glbl:SetClickable(false)
+                end
+            end
+        end
     end
 
     -- Plot visible straight polylines & clickable player legend chips

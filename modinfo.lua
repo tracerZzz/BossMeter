@@ -58,7 +58,7 @@ configuration_options = {
     {
         name = "history_limit",
         label = "最大保存记录数",
-        hover = "最多保留最近多少场 Boss 战记录（滑动窗口机制，超出上限自动淘汰最早的记录；局内面板也可随时修改）",
+        hover = "最多保留最近多少场 Boss 战记录（滑动窗口机制，由服主配置决定，超出上限自动淘汰最早的记录）",
         options = {
             { description = "10 场", data = 10 },
             { description = "20 场", data = 20 },

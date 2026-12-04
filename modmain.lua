@@ -94,7 +94,22 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
         indicator:SetDefaultPosition(preset.x, preset.y)
         indicator:LoadSavedPosition()
 
+        local pending_detail_reqs = {}
+        client_store.request_detail = function(report_id)
+            if not report_id then
+                return
+            end
+            local now = (GLOBAL.GetTime and GLOBAL.GetTime()) or 0
+            local last = pending_detail_reqs[report_id]
+            if last and (now - last) < 5 then
+                return
+            end
+            pending_detail_reqs[report_id] = now
+            Sync.RequestReportDetail(env, report_id)
+        end
+
         local review_panel = controls:AddChild(ReviewPanel(client_store))
+        controls._bossmeter_review_panel = review_panel
         review_panel:SetScaleMode(GLOBAL.SCALEMODE_PROPORTIONAL)
         review_panel:SetHAnchor(GLOBAL.ANCHOR_MIDDLE)
         review_panel:SetVAnchor(GLOBAL.ANCHOR_MIDDLE)
@@ -120,8 +135,7 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
             end
         end)
 
-        Sync.LoadSavedHistoryLimit(client_store)
-        Sync.RequestHistorySync(env)
+        Sync.RequestHistorySync(env, client_store)
 
         local key_code = GLOBAL[config.toggle_key] or GLOBAL.KEY_K
         GLOBAL.TheInput:AddKeyUpHandler(key_code, function()
@@ -144,7 +158,7 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
             if not screen or screen.name ~= "HUD" then
                 return
             end
-            if review_panel:IsVisible() and review_panel[method_name] then
+            if review_panel:IsVisible() and review_panel.focus and review_panel[method_name] then
                 review_panel[method_name](review_panel, dir)
             end
         end
@@ -152,5 +166,25 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
         GLOBAL.TheInput:AddKeyUpHandler(GLOBAL.KEY_RIGHT, function() handle_panel_nav("OnNavigateHorizontal",  1) end)
         GLOBAL.TheInput:AddKeyUpHandler(GLOBAL.KEY_UP,    function() handle_panel_nav("OnNavigateVertical",   -1) end)
         GLOBAL.TheInput:AddKeyUpHandler(GLOBAL.KEY_DOWN,  function() handle_panel_nav("OnNavigateVertical",    1) end)
+    end)
+
+    AddClassPostConstruct("screens/playerhud", function(hud)
+        if not hud then
+            return
+        end
+        local orig_oncontrol = hud.OnControl
+        hud.OnControl = function(self, control, down, ...)
+            if control == GLOBAL.CONTROL_PAUSE and not down then
+                local panel = self.controls and self.controls._bossmeter_review_panel
+                if panel and panel:IsVisible() then
+                    panel:Hide()
+                    return true
+                end
+            end
+            if orig_oncontrol then
+                return orig_oncontrol(self, control, down, ...)
+            end
+            return false
+        end
     end)
 end

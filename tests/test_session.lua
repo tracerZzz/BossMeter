@@ -170,4 +170,58 @@ return function(T)
     T.assert_eq(#win_store.reports, 6, "store trimmed to 6")
     T.assert_eq(win_store.reports[1].session_id, 12, "newest #12 kept after trim")
     T.assert_eq(win_store.reports[6].session_id, 7, "oldest surviving is #7 (4..6 evicted)")
+
+    -- Active DPS calculation: continuous hits within <= 5s bridge gap; > 5s starts new burst
+    local SessionManager = require("bossmeter/core/session")
+    local adps, asec = SessionManager.CalcActiveDps(
+        { p1 = 1000, p2 = 600 },
+        {
+            -- p1 hits at s=1, s=4 (gap=3 <= 5 -> +3=4s), s=20 (gap=16 > 5 -> +1=5s) => 5s active => 200 DPS
+            p1 = { 400, 0, 0, 300, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 300 },
+            -- p2 hits at s=1, s=3 (gap=2 <= 5 -> +2=3s) => 3s active => 200 DPS
+            p2 = { 300, 0, 300 },
+        },
+        5
+    )
+    T.assert_eq(asec.p1, 5, "p1 active seconds = 5")
+    T.assert_eq(adps.p1, 200, "p1 active DPS = 200")
+    T.assert_eq(asec.p2, 3, "p2 active seconds = 3")
+    T.assert_eq(adps.p2, 200, "p2 active DPS = 200")
+
+    -- Timeout resume window: pause on timeout, resume if Boss not full HP, exclude gap from duration
+    local rc = Collector.New()
+    rc:RegisterMetric("damage_total", { name = "总伤害", category = "damage", unit = "HP", track_timeseries = true })
+    local mock_boss = {
+        GUID = 999,
+        IsValid = function() return true end,
+        components = { health = { GetPercent = function() return 0.5 end } },
+    }
+    rc:StartBossSession(999, "beequeen", "Bee Queen", 100, 22500, mock_boss)
+    rc:Record("damage_total", 999, "p1", "Wilson", 1000, "hambat", 110, "wilson")
+    -- At t=145 (last_activity=110, timeout=30), enters pending instead of finalizing
+    local ended1, paused1 = rc:PruneTimeouts(145, 30, 180)
+    T.assert_eq(#ended1, 0, "not finalized immediately when resume_window=180")
+    T.assert_eq(#paused1, 1, "entered pending_timeout_sessions")
+    T.assert_true(rc:GetPendingSession(999) ~= nil, "pending session exists")
+
+    -- Re-engage at t=200 (within 180s window, Boss at 50% HP)
+    rc:StartBossSession(999, "beequeen", "Bee Queen", 200, 22500, mock_boss)
+    rc:Record("damage_total", 999, "p1", "Wilson", 2000, "hambat", 220, "wilson")
+    local resumed_summary = rc:EndBossSession(999, 220, "victory")
+    T.assert_true(resumed_summary ~= nil, "resumed session finalized on victory")
+    T.assert_eq(resumed_summary.metrics["damage_total"].totals.p1, 3000, "combined damage across resume = 3000")
+    T.assert_true(resumed_summary.pause_gaps and #resumed_summary.pause_gaps == 1, "recorded 1 pause gap")
+    -- Raw span = 220 - 100 = 120s; gap = 200 - 110 = 90s; active duration = 30s
+    T.assert_eq(resumed_summary.duration, 30, "duration excludes out-of-combat gap (120 - 90 = 30s)")
+
+    -- Pending session expires after resume_window if not resumed
+    rc:StartBossSession(1000, "deerclops", "Deerclops", 300, 4000, mock_boss)
+    rc:Record("damage_total", 1000, "p1", "Wilson", 500, "hambat", 305, "wilson")
+    rc:PruneTimeouts(340, 30, 180)
+    local ended_before = rc:PruneTimeouts(400, 30, 180)
+    T.assert_eq(#ended_before, 0, "still pending before 180s window expires")
+    local ended_after = rc:PruneTimeouts(525, 30, 180)
+    T.assert_eq(#ended_after, 1, "finalized after 180s window expires")
+    T.assert_eq(ended_after[1].outcome, "timeout", "expired pending finalizes as timeout")
+    T.assert_eq(ended_after[1].end_time, 305, "expired pending end_time uses last_activity_time")
 end

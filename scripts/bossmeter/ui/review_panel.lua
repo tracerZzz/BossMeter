@@ -23,7 +23,6 @@ local LineChart = require("bossmeter/ui/charts/line_chart")
 local NativeAssets = require("bossmeter/ui/native_assets")
 
 local HISTORY_PAGE_SIZE = 7
-local HISTORY_LIMIT_PRESETS = { 10, 20, 30, 50, 100, 200 }
 
 local OUTCOME_STYLE = {
     victory = { label = "击杀", color = { 1.00, 0.84, 0.32, 1 } },
@@ -48,7 +47,7 @@ local METRIC_COLUMNS = {
         key = "damage",
         metric_id = "damage_total",
         label = "总伤害",
-        hover_hdr = "总伤害与占比\n点击切换升序/降序",
+        hover_hdr = "总伤害与占比 · 活跃 DPS\n活跃 DPS = 总伤害 / 有效输出秒数（两次命中间隔 ≤ 5 秒视为连续活跃）\n点击按总伤害切换升序/降序",
         tex = "icon_damage.tex",
         tint = { 1.00, 0.86, 0.68, 1 },
         x = -122,
@@ -506,6 +505,13 @@ local ReviewPanel = Class(Widget, function(self, store)
     self.sort_desc = true        -- true = descending, false = ascending
     self.active_metric_id = "damage_total"
 
+    -- Click-catcher behind the window frame so blank-area clicks don't pass through to the world
+    self.click_catcher = self:AddChild(Image("images/global.xml", "square.tex"))
+    self.click_catcher:SetSize(868, 526)
+    self.click_catcher:SetPosition(0, -8, 0)
+    self.click_catcher:SetTint(0, 0, 0, 0)
+    self.click_catcher:SetClickable(true)
+
     -- Official DST Scrapbook clean gold rectangular window frame + translucent interior
     self.bg = self:AddChild(TEMPLATES.RectangleWindow(868, 526))
     self.bg:SetPosition(0, -8, 0)
@@ -610,17 +616,6 @@ local ReviewPanel = Class(Widget, function(self, store)
 
     -- Bottom Pagination Bar for History List
     local pager_y = -226
-    self.h_limit_btn = create_page_pill(
-        self.history_root,
-        string.format("上限: %d 场", (self.store and self.store.limit) or Sync.DEFAULT_HISTORY_LIMIT),
-        118,
-        28,
-        "修改最大保存记录数\n滑动窗口机制：超出上限自动淘汰最早记录",
-        function()
-            self:ToggleLimitPopover()
-        end
-    )
-    self.h_limit_btn:SetPosition(-350, pager_y, 0)
 
     self.h_first_btn = create_page_pill(self.history_root, "首页", 62, 28, "跳至第 1 页", function()
         self:SetHistoryPage(1)
@@ -942,149 +937,6 @@ function ReviewPanel:ToggleFilterDropdown(col_key, anchor_x)
     self.filter_dropdown:Show()
 end
 
---- Open an in-panel popover to configure max saved history records (sliding-window eviction).
-function ReviewPanel:ToggleLimitPopover()
-    if self.active_filter_col == "_history_limit" then
-        self:CloseFilterDropdown()
-        return
-    end
-    self:CloseFilterDropdown()
-    self.active_filter_col = "_history_limit"
-
-    -- Click-away transparent backdrop
-    local backdrop = self.filter_dropdown:AddChild(ImageButton("images/global.xml", "square.tex"))
-    configure_sized_button(backdrop, 920, 560, 1.0)
-    backdrop:SetPosition(0, -8, 0)
-    backdrop.clickoffset = Vector3(0, 0, 0)
-    backdrop:SetImageNormalColour(0, 0, 0, 0)
-    backdrop:SetImageFocusColour(0, 0, 0, 0)
-    backdrop:SetOnClick(function()
-        self:CloseFilterDropdown()
-    end)
-
-    local menu_w = 216
-    local header_h = 44
-    local row_h = 28
-    local stepper_h = 36
-    local card_h = header_h + #HISTORY_LIMIT_PRESETS * row_h + stepper_h + 12
-
-    local cx = -304
-    local cy = -204 + card_h / 2
-
-    local card = self.filter_dropdown:AddChild(Widget("LimitPopoverCard"))
-    card:SetPosition(cx, cy, 0)
-
-    local rim = card:AddChild(Image("images/global.xml", "square.tex"))
-    rim:SetSize(menu_w + 4, card_h + 4)
-    rim:SetTint(0.84, 0.70, 0.38, 0.94)
-    rim:SetClickable(false)
-
-    local bg = card:AddChild(Image("images/global.xml", "square.tex"))
-    bg:SetSize(menu_w, card_h)
-    bg:SetTint(0.08, 0.07, 0.06, 0.97)
-    bg:SetClickable(false)
-
-    local top_y = card_h / 2
-    local title_t = card:AddChild(Text(HEADERFONT, 16, "最大保存记录数"))
-    title_t:SetPosition(0, top_y - 14, 0)
-    title_t:SetColour(0.98, 0.86, 0.44, 1)
-    title_t:SetClickable(false)
-
-    local sub_t = card:AddChild(Text(BODYTEXTFONT, 12, "滑动窗口 · 超出自动淘汰最早记录"))
-    sub_t:SetPosition(0, top_y - 31, 0)
-    sub_t:SetColour(0.76, 0.72, 0.64, 0.92)
-    sub_t:SetClickable(false)
-
-    local div1 = card:AddChild(NativeAssets.CreateDivider(menu_w - 16))
-    div1:SetPosition(0, top_y - header_h + 2, 0)
-    div1:SetClickable(false)
-
-    local cur_limit = (self.store and self.store.limit) or Sync.DEFAULT_HISTORY_LIMIT
-    local item_w = menu_w - 12
-
-    local function apply_limit(new_val, close_after)
-        Sync.SetHistoryLimit(self.store, new_val, true)
-        if close_after then
-            self:CloseFilterDropdown()
-            self:Refresh()
-        else
-            self:Refresh()
-            self:ToggleLimitPopover()
-        end
-    end
-
-    for idx, preset in ipairs(HISTORY_LIMIT_PRESETS) do
-        local is_sel = (cur_limit == preset)
-        local ry = top_y - header_h - 4 - (idx - 0.5) * row_h
-        local obtn = card:AddChild(ImageButton("images/global.xml", "square.tex"))
-        configure_sized_button(obtn, item_w, row_h - 3, 1.0)
-        obtn:SetPosition(0, ry, 0)
-        obtn.clickoffset = Vector3(0, -1, 0)
-        if is_sel then
-            obtn:SetImageNormalColour(0.36, 0.27, 0.13, 0.94)
-            obtn:SetImageFocusColour(0.44, 0.33, 0.16, 0.98)
-        else
-            obtn:SetImageNormalColour(0.11, 0.10, 0.08, 0.65)
-            obtn:SetImageFocusColour(0.26, 0.21, 0.13, 0.92)
-        end
-        obtn:SetOnClick(function()
-            apply_limit(preset, true)
-        end)
-
-        local lbl = obtn:AddChild(Text(BODYTEXTFONT, 15, string.format("%d 场%s", preset, preset == Sync.DEFAULT_HISTORY_LIMIT and " (默认)" or "")))
-        lbl:SetHAlign(ANCHOR_LEFT)
-        lbl:SetRegionSize(item_w - 42, 20)
-        lbl:SetPosition(-10, 0, 0)
-        lbl:SetColour(is_sel and 1.00 or 0.94, is_sel and 0.88 or 0.92, is_sel and 0.36 or 0.86, 1)
-        lbl:SetClickable(false)
-
-        if is_sel then
-            local tag = obtn:AddChild(Text(HEADERFONT, 13, "当前"))
-            tag:SetHAlign(ANCHOR_RIGHT)
-            tag:SetRegionSize(34, 18)
-            tag:SetPosition(item_w / 2 - 22, 0, 0)
-            tag:SetColour(1.00, 0.86, 0.32, 1)
-            tag:SetClickable(false)
-        end
-    end
-
-    -- Fine-tuning stepper (-5 / +5) using official DST four-state arrows (range 5..500)
-    local step_y = -card_h / 2 + stepper_h / 2 + 4
-    local div2 = card:AddChild(NativeAssets.CreateDivider(menu_w - 16))
-    div2:SetPosition(0, step_y + stepper_h / 2 - 1, 0)
-    div2:SetClickable(false)
-
-    local dec_btn = card:AddChild(ImageButton("images/global_redux.xml", "arrow2_left.tex", "arrow2_left_over.tex", "arrow_left_disabled.tex", "arrow2_left_down.tex"))
-    configure_sized_button(dec_btn, 18, 22, 1.10)
-    dec_btn:SetPosition(-68, step_y, 0)
-    dec_btn:SetHoverText("减少 5 场（下限 5 场）", { offset_y = 26 })
-    dec_btn:SetOnClick(function()
-        apply_limit(cur_limit - 5, false)
-    end)
-    if cur_limit <= Sync.MIN_HISTORY_LIMIT then
-        dec_btn:Disable()
-    end
-
-    local cur_txt = card:AddChild(Text(HEADERFONT, 15, string.format("微调: %d 场", cur_limit)))
-    cur_txt:SetPosition(0, step_y, 0)
-    cur_txt:SetColour(0.96, 0.90, 0.72, 1)
-    cur_txt:SetClickable(false)
-
-    local inc_btn = card:AddChild(ImageButton("images/global_redux.xml", "arrow2_right.tex", "arrow2_right_over.tex", "arrow_right_disabled.tex", "arrow2_right_down.tex"))
-    configure_sized_button(inc_btn, 18, 22, 1.10)
-    inc_btn:SetPosition(68, step_y, 0)
-    inc_btn:SetHoverText("增加 5 场（上限 500 场）", { offset_y = 26 })
-    inc_btn:SetOnClick(function()
-        apply_limit(cur_limit + 5, false)
-    end)
-    if cur_limit >= Sync.MAX_HISTORY_LIMIT then
-        inc_btn:Disable()
-    end
-
-    self.filter_dropdown:MoveToFront()
-    self.filter_dropdown:Show()
-end
-
 function ReviewPanel:HideRichTooltip(owner)
     -- Guard against DST Widget:SetFocus firing new_cell.OnGainFocus BEFORE old_cell.OnLoseFocus
     -- when sliding directly across adjacent cells.
@@ -1247,6 +1099,32 @@ function ReviewPanel:OnNavigateVertical(dir)
     end
 end
 
+function ReviewPanel:OnControl(control, down)
+    if ReviewPanel._base.OnControl(self, control, down) then
+        return true
+    end
+    if not self:IsVisible() or not self.focus then
+        return false
+    end
+    if control == CONTROL_PRIMARY then
+        return true
+    end
+    if control == CONTROL_SECONDARY then
+        if not down then
+            if self.active_filter_col ~= nil then
+                self:CloseFilterDropdown()
+            else
+                if TheFrontEnd and TheFrontEnd.GetSound then
+                    TheFrontEnd:GetSound():PlaySound("dontstarve/HUD/click_move")
+                end
+                self:Hide()
+            end
+        end
+        return true
+    end
+    return false
+end
+
 function ReviewPanel:Hide()
     self:CloseFilterDropdown()
     self:HideRichTooltip()
@@ -1345,9 +1223,6 @@ function ReviewPanel:RefreshHistory(reports)
     self.history_total_pages = page_data.total_pages
 
     local cur_limit = (self.store and self.store.limit) or Sync.DEFAULT_HISTORY_LIMIT
-    if self.h_limit_btn and self.h_limit_btn.label_txt then
-        self.h_limit_btn.label_txt:SetString(string.format("上限: %d 场", cur_limit))
-    end
 
     if self.meta_txt and self.page_mode == "history" then
         if has_filters then
@@ -1588,24 +1463,31 @@ function ReviewPanel:RefreshOverview(report)
 
             if col.is_damage then
                 local share = (dmg_metric and dmg_metric.shares and dmg_metric.shares[p.pid]) or 0
+                local adps = (dmg_metric and dmg_metric.active_dps and dmg_metric.active_dps[p.pid]) or 0
                 local dmg_str = string.format("%s (%.0f%%)", format_num(val), share * 100)
-                local dmg_txt = cell_btn:AddChild(Text(BODYTEXTFONT, 16, dmg_str))
-                dmg_txt:SetPosition(0, 7, 0)
+                local dmg_txt = cell_btn:AddChild(Text(BODYTEXTFONT, 15, dmg_str))
+                dmg_txt:SetPosition(0, 11, 0)
                 dmg_txt:SetColour(0.98, 0.84, 0.72, 1)
                 dmg_txt:SetClickable(false)
 
+                local dps_str = adps > 0 and string.format("活跃 DPS: %s/s", format_num(adps)) or "活跃 DPS: -"
+                local dps_txt = cell_btn:AddChild(Text(BODYTEXTFONT, 12, dps_str))
+                dps_txt:SetPosition(0, -2, 0)
+                dps_txt:SetColour(0.86, 0.78, 0.56, 0.92)
+                dps_txt:SetClickable(false)
+
                 local bar_w = col.w - 18
                 local bar_bg = cell_btn:AddChild(Image("images/global.xml", "square.tex"))
-                bar_bg:SetSize(bar_w, 5)
-                bar_bg:SetPosition(0, -8, 0)
+                bar_bg:SetSize(bar_w, 4)
+                bar_bg:SetPosition(0, -13, 0)
                 bar_bg:SetTint(0.20, 0.18, 0.16, 0.85)
                 bar_bg:SetClickable(false)
 
                 local ratio = math.max(0.02, math.min(1, val / max_dmg))
                 local fill_w = bar_w * ratio
                 local bar_fill = cell_btn:AddChild(Image("images/global.xml", "square.tex"))
-                bar_fill:SetSize(fill_w, 5)
-                bar_fill:SetPosition(-(bar_w - fill_w) / 2, -8, 0)
+                bar_fill:SetSize(fill_w, 4)
+                bar_fill:SetPosition(-(bar_w - fill_w) / 2, -13, 0)
                 bar_fill:SetTint(pcolor[1], pcolor[2], pcolor[3], 0.95)
                 bar_fill:SetClickable(false)
             else
@@ -1757,7 +1639,7 @@ function ReviewPanel:RefreshCharts(report)
             color = color_by_pid[item.pid] or PLAYER_COLOURS[((idx - 1) % #PLAYER_COLOURS) + 1],
         })
     end
-    self.line_chart:SetData(series_list, report.duration, time_meta, selected.unit)
+    self.line_chart:SetData(series_list, report.duration, time_meta, selected.unit, report.pause_gaps)
 end
 
 function ReviewPanel:Refresh()
@@ -1813,6 +1695,11 @@ function ReviewPanel:Refresh()
 
     if self.report_idx > count then self.report_idx = count end
     local report = reports[self.report_idx]
+
+    -- On-demand detail fetch if this report was synced as summary-only
+    if report and report._is_summary_only and self.store and self.store.request_detail then
+        self.store.request_detail(Sync.GetReportId(report))
+    end
 
     local boss_display = NativeAssets.ResolveBossDisplayName(report.boss_prefab, report.boss_name)
     self.boss_badge:SetBoss(report.boss_prefab)

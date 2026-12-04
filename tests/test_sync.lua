@@ -191,6 +191,7 @@ return function(T)
 
         current_shard_id, current_is_master = "1", true
         Sync.Setup(master_env, master_collector, master_store, { history_limit = 50 })
+        T.assert_eq(master_store._server_store.limit, 50, "server_store limit matches configured history_limit (not forced >= 100)")
 
         current_shard_id, current_is_master = "2", false
         Sync.Setup(caves_env, caves_collector, caves_store, { history_limit = 50 })
@@ -239,6 +240,21 @@ return function(T)
         T.assert_eq(#caves_store.reports, 2, "migrated client on caves received all 2 reports")
         T.assert_eq(caves_store.reports[1].boss_prefab, "toadstool", "caves client [1] is newest (toadstool)")
         T.assert_eq(caves_store.reports[2].boss_prefab, "deerclops", "caves client [2] is oldest (deerclops)")
+        T.assert_true(caves_store.reports[1]._is_summary_only == true, "history sync sends summary-only payload")
+        T.assert_true(caves_store.reports[1].metrics["damage_total"].series == nil, "summary-only strips series")
+        T.assert_true(caves_store.reports[1].metrics["damage_total"].sources == nil, "summary-only strips sources")
+
+        -- On-demand detail fetch upgrades summary-only entry in-place
+        local target_rid = Sync.GetReportId(caves_store.reports[1])
+        Sync.RequestReportDetail(caves_env, target_rid)
+        T.assert_true(caves_store.reports[1]._is_summary_only == nil, "detail fetch upgraded entry in-place")
+        T.assert_true(caves_store.reports[1].metrics["damage_total"].series ~= nil, "detail fetch restored series")
+        T.assert_true(caves_store.reports[1].metrics["damage_total"].sources ~= nil, "detail fetch restored sources")
+
+        -- Incremental sync: passing caves_store (already has 2 reports) sends 0 missing reports
+        local prev_count = #caves_store.reports
+        Sync.RequestHistorySync(caves_env, caves_store)
+        T.assert_eq(#caves_store.reports, prev_count, "incremental sync skips already-known reports")
 
         -- Test Master world OnSave / OnLoad persistence
         local world_save_data = {}

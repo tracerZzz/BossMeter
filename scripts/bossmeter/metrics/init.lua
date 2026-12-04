@@ -100,13 +100,13 @@ function MetricsInit.AttachServerHooks(env, collector, config)
 
             inst:ListenForEvent("death", function()
                 inst._bossmeter_dead = true
-                if collector:GetSession(inst.GUID) then
+                if collector:GetSession(inst.GUID) or collector:GetPendingSession(inst.GUID) then
                     -- Wait for the synchronous killing-blow healthdelta (fired right after "death" in DST)
                     -- to record the final hit; fallback on next tick in case no healthdelta follows.
                     local death_time = GetTime()
                     if inst.DoTaskInTime then
                         inst:DoTaskInTime(0, function()
-                            if collector:GetSession(inst.GUID) then
+                            if collector:GetSession(inst.GUID) or collector:GetPendingSession(inst.GUID) then
                                 collector:EndBossSession(inst.GUID, death_time, "victory")
                             end
                         end)
@@ -119,6 +119,9 @@ function MetricsInit.AttachServerHooks(env, collector, config)
             inst:ListenForEvent("onremove", function()
                 if collector:GetSession(inst.GUID) then
                     local outcome = inst._bossmeter_dead and "victory" or "despawn"
+                    collector:EndBossSession(inst.GUID, GetTime(), outcome)
+                elseif collector:GetPendingSession(inst.GUID) then
+                    local outcome = inst._bossmeter_dead and "victory" or "timeout"
                     collector:EndBossSession(inst.GUID, GetTime(), outcome)
                 end
             end)
@@ -152,7 +155,7 @@ function MetricsInit.AttachServerHooks(env, collector, config)
                         end
                     end
                 end
-                collector:PruneTimeouts(now, timeout)
+                collector:PruneTimeouts(now, timeout, 180)
             end)
         end
     end)

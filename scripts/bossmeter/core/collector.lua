@@ -12,6 +12,7 @@ function Collector.New()
     self.registry = Registry.New()
     self.sessions = SessionManager.New(self.registry)
     self.on_session_start_callbacks = {}
+    self.on_session_pause_callbacks = {}
     self.on_session_end_callbacks = {}
     return self
 end
@@ -31,13 +32,18 @@ function Collector:ListMetrics(category)
     return self.registry:ListMetrics(category)
 end
 
---- Start a Boss fight session (idempotent if already active).
+--- Start a Boss fight session (idempotent if already active; resumes pending-timeout if applicable).
 function Collector:StartBossSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity)
     local existed = self.sessions:GetSession(boss_id) ~= nil
-    local session, err = self.sessions:StartSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity)
-    if session and not existed then
+    local session, err, resumed, expired_pending = self.sessions:StartSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity)
+    if expired_pending then
+        for _, cb in ipairs(self.on_session_end_callbacks) do
+            cb(expired_pending)
+        end
+    end
+    if session and (not existed or resumed) then
         for _, cb in ipairs(self.on_session_start_callbacks) do
-            cb(session)
+            cb(session, resumed)
         end
     end
     return session, err
@@ -64,15 +70,20 @@ function Collector:EndBossSession(boss_id, end_time, outcome)
     return summary, err
 end
 
---- Prune timed-out sessions and notify listeners for each ended session.
-function Collector:PruneTimeouts(current_time, timeout_seconds)
-    local ended = self.sessions:PruneTimeouts(current_time, timeout_seconds)
+--- Prune timed-out sessions and notify listeners for paused / ended sessions.
+function Collector:PruneTimeouts(current_time, timeout_seconds, resume_window)
+    local ended, paused = self.sessions:PruneTimeouts(current_time, timeout_seconds, resume_window)
+    for _, session in ipairs(paused or {}) do
+        for _, cb in ipairs(self.on_session_pause_callbacks) do
+            cb(session)
+        end
+    end
     for _, summary in ipairs(ended) do
         for _, cb in ipairs(self.on_session_end_callbacks) do
             cb(summary)
         end
     end
-    return ended
+    return ended, paused
 end
 
 function Collector:GetActiveSessions()
@@ -83,9 +94,19 @@ function Collector:GetSession(boss_id)
     return self.sessions:GetSession(boss_id)
 end
 
+function Collector:GetPendingSession(boss_id)
+    return self.sessions:GetPendingSession(boss_id)
+end
+
 function Collector:OnSessionStart(cb)
     if type(cb) == "function" then
         table.insert(self.on_session_start_callbacks, cb)
+    end
+end
+
+function Collector:OnSessionPause(cb)
+    if type(cb) == "function" then
+        table.insert(self.on_session_pause_callbacks, cb)
     end
 end
 

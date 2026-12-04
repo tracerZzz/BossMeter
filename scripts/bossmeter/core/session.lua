@@ -44,8 +44,52 @@ function SessionManager.New(registry)
     local self = setmetatable({}, SessionManager)
     self.registry = registry
     self.active_sessions = {}
+    self.pending_timeout_sessions = {}
     self.next_session_seq = 1
     return self
+end
+
+--- Compute active DPS per player from 1-second damage buckets.
+-- Counts hit seconds; consecutive hits within gap_threshold seconds bridge the gap as continuous combat.
+-- @param totals table [player_id] -> total damage
+-- @param series table|nil [player_id] -> array of 1-second bucket values
+-- @param gap_threshold number|nil Max gap in seconds treated as continuous active combat (default 5)
+-- @return table active_dps, table active_seconds
+function SessionManager.CalcActiveDps(totals, series, gap_threshold)
+    local max_gap = gap_threshold or 5
+    local active_dps = {}
+    local active_seconds = {}
+    if type(totals) ~= "table" then
+        return active_dps, active_seconds
+    end
+    for pid, total_val in pairs(totals) do
+        local arr = series and series[pid]
+        local active_sec = 0
+        if type(arr) == "table" then
+            local prev_b = nil
+            for b = 1, #arr do
+                if (arr[b] or 0) > 0 then
+                    if prev_b == nil then
+                        active_sec = 1
+                    else
+                        local diff = b - prev_b
+                        if diff <= max_gap then
+                            active_sec = active_sec + diff
+                        else
+                            active_sec = active_sec + 1
+                        end
+                    end
+                    prev_b = b
+                end
+            end
+        end
+        if active_sec <= 0 and (total_val or 0) > 0 then
+            active_sec = 1
+        end
+        active_seconds[pid] = active_sec
+        active_dps[pid] = active_sec > 0 and ((total_val or 0) / active_sec) or 0
+    end
+    return active_dps, active_seconds
 end
 
 --- Start or retrieve an active Boss fight session.
@@ -67,6 +111,43 @@ function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time
     end
 
     local now = start_time or 0
+    local expired_pending = nil
+    local pending = self.pending_timeout_sessions[boss_id]
+    if pending then
+        local ent = boss_entity or pending.entity
+        local is_full_hp = false
+        if ent and ent.IsValid and ent:IsValid() and ent.components and ent.components.health and ent.components.health.GetPercent then
+            local pct = ent.components.health:GetPercent()
+            if type(pct) == "number" and pct >= 0.999 then
+                is_full_hp = true
+            end
+        end
+        self.pending_timeout_sessions[boss_id] = nil
+        if not is_full_hp then
+            -- Resume the timed-out session; record out-of-combat gap without counting it toward active duration
+            local paused_at = pending.paused_at or pending.last_activity_time or now
+            if now > paused_at then
+                pending.paused_duration = (pending.paused_duration or 0) + (now - paused_at)
+                pending.pause_gaps = pending.pause_gaps or {}
+                table.insert(pending.pause_gaps, {
+                    start_offset = math.max(0, paused_at - pending.start_time),
+                    end_offset = math.max(0, now - pending.start_time),
+                })
+            end
+            pending.paused_at = nil
+            pending.timeout_at = nil
+            pending.last_activity_time = math.max(pending.last_activity_time or 0, now)
+            if boss_entity and not pending.entity then
+                pending.entity = boss_entity
+            end
+            self.active_sessions[boss_id] = pending
+            return pending, nil, true, nil
+        else
+            -- Boss healed to full: finalize previous timed-out session before starting a new one
+            expired_pending = self:_FinalizeSession(pending, pending.paused_at or pending.last_activity_time, "timeout")
+        end
+    end
+
     local session = {
         session_id = self.next_session_seq,
         boss_id = boss_id,
@@ -78,6 +159,8 @@ function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time
         start_day = get_world_day(),
         start_day_time = get_world_day_time(),
         last_activity_time = now,
+        paused_duration = 0,
+        pause_gaps = {},
         combat_players = {}, -- [player_id] = last_combat_time
         players = {},       -- [player_id] = { id = player_id, name = player_name, prefab = ... }
         metrics = {},       -- [metric_id] = { totals = { [player_id] = num }, sources = { [player_id] = { [src] = num } }, buckets = { [sec_idx] = { [player_id] = num } } }
@@ -85,7 +168,11 @@ function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time
     }
     self.next_session_seq = self.next_session_seq + 1
     self.active_sessions[boss_id] = session
-    return session, nil
+    return session, nil, false, expired_pending
+end
+
+function SessionManager:GetPendingSession(boss_id)
+    return self.pending_timeout_sessions[boss_id]
 end
 
 function SessionManager:GetSession(boss_id)
@@ -215,22 +302,14 @@ function SessionManager:RecordValue(boss_id, metric_id, player_id, player_name, 
     return true
 end
 
---- End an active Boss session and build a serializable SessionSummary.
--- @param boss_id string|number
--- @param end_time number
--- @param outcome string "victory" | "timeout" | "despawn"
-function SessionManager:EndSession(boss_id, end_time, outcome)
-    local session = self.active_sessions[boss_id]
-    if not session then
-        return nil, "no active session"
-    end
-    self.active_sessions[boss_id] = nil
-
+function SessionManager:_FinalizeSession(session, end_time, outcome)
     local finish = end_time or session.last_activity_time or session.start_time
     if finish < session.start_time then
         finish = session.start_time
     end
-    local duration = math.max(1, finish - session.start_time)
+    local raw_span = math.max(0, finish - session.start_time)
+    local paused_dur = session.paused_duration or 0
+    local duration = math.max(1, raw_span - paused_dur)
 
     local shard_id, world_type, world_label = get_world_shard_info()
     local report_id = string.format("%s:%s:%s:%.2f",
@@ -256,6 +335,7 @@ function SessionManager:EndSession(boss_id, end_time, outcome)
         start_day_time = session.start_day_time,
         end_day = get_world_day() or session.start_day,
         duration = duration,
+        pause_gaps = (session.pause_gaps and #session.pause_gaps > 0) and session.pause_gaps or nil,
         outcome = outcome or "victory",
         players = session.players,
         metrics = {},
@@ -263,7 +343,7 @@ function SessionManager:EndSession(boss_id, end_time, outcome)
         source_icons = session.source_icons,
     }
 
-    local max_bucket = math.max(1, math.ceil(duration))
+    local max_bucket = math.max(1, math.ceil(raw_span))
     for metric_id, mdata in pairs(session.metrics) do
         local def = self.registry:GetMetric(metric_id)
         local grand_total = 0
@@ -292,11 +372,18 @@ function SessionManager:EndSession(boss_id, end_time, outcome)
             end
         end
 
+        local active_dps, active_seconds
+        if metric_id == "damage_total" then
+            active_dps, active_seconds = SessionManager.CalcActiveDps(mdata.totals, series, 5)
+        end
+
         summary.metrics[metric_id] = {
             grand_total = grand_total,
             totals = mdata.totals,
             rates = rates,
             shares = shares,
+            active_dps = active_dps,
+            active_seconds = active_seconds,
             sources = mdata.sources,
             series = series,
         }
@@ -318,12 +405,34 @@ function SessionManager:EndSession(boss_id, end_time, outcome)
     return summary, nil
 end
 
+--- End an active or pending-timeout Boss session and build a serializable SessionSummary.
+-- @param boss_id string|number
+-- @param end_time number
+-- @param outcome string "victory" | "timeout" | "despawn"
+function SessionManager:EndSession(boss_id, end_time, outcome)
+    local session = self.active_sessions[boss_id]
+    if session then
+        self.active_sessions[boss_id] = nil
+        return self:_FinalizeSession(session, end_time, outcome)
+    end
+    local pending = self.pending_timeout_sessions[boss_id]
+    if pending then
+        self.pending_timeout_sessions[boss_id] = nil
+        local finish = (outcome == "victory") and end_time or (pending.paused_at or pending.last_activity_time or end_time)
+        return self:_FinalizeSession(pending, finish, outcome)
+    end
+    return nil, "no active session"
+end
+
 --- End any active sessions that have exceeded combat_timeout without activity.
+-- When resume_window > 0, timed-out sessions enter pending_timeout_sessions first and finalize after resume_window.
 -- @param current_time number
 -- @param timeout_seconds number
--- @return table Array of ended SessionSummary objects
-function SessionManager:PruneTimeouts(current_time, timeout_seconds)
+-- @param resume_window number|nil Grace window in seconds before finalizing timeout (default 0)
+-- @return table ended Array of finalized SessionSummary objects, table paused Array of newly paused session objects
+function SessionManager:PruneTimeouts(current_time, timeout_seconds, resume_window)
     local timeout = timeout_seconds or 30
+    local grace = resume_window or 0
     local timed_out_ids = {}
     for boss_id, session in pairs(self.active_sessions) do
         if (current_time - session.last_activity_time) >= timeout then
@@ -332,15 +441,44 @@ function SessionManager:PruneTimeouts(current_time, timeout_seconds)
     end
 
     local ended = {}
+    local paused = {}
     for _, boss_id in ipairs(timed_out_ids) do
         local session = self.active_sessions[boss_id]
         local finish_time = (session and session.last_activity_time) or current_time
-        local summary = self:EndSession(boss_id, finish_time, "timeout")
-        if summary then
-            table.insert(ended, summary)
+        if grace > 0 and session then
+            self.active_sessions[boss_id] = nil
+            session.paused_at = finish_time
+            session.timeout_at = current_time
+            self.pending_timeout_sessions[boss_id] = session
+            table.insert(paused, session)
+        else
+            local summary = self:EndSession(boss_id, finish_time, "timeout")
+            if summary then
+                table.insert(ended, summary)
+            end
         end
     end
-    return ended
+
+    if grace > 0 then
+        local expired_ids = {}
+        for boss_id, pending in pairs(self.pending_timeout_sessions) do
+            if (current_time - (pending.timeout_at or current_time)) >= grace then
+                table.insert(expired_ids, boss_id)
+            end
+        end
+        for _, boss_id in ipairs(expired_ids) do
+            local pending = self.pending_timeout_sessions[boss_id]
+            self.pending_timeout_sessions[boss_id] = nil
+            if pending then
+                local summary = self:_FinalizeSession(pending, pending.paused_at or pending.last_activity_time, "timeout")
+                if summary then
+                    table.insert(ended, summary)
+                end
+            end
+        end
+    end
+
+    return ended, paused
 end
 
 return SessionManager
