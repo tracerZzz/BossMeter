@@ -261,13 +261,6 @@ function NativeAssets.ResolveSourceIcon(source_name, fallback_spec, icon_meta)
     end
 
     if type(source_name) == "string" and source_name ~= "" then
-        -- Handle compound attack move labels like "龙蝇·火焰灼烧" or "龙蝇·三连拍"
-        if source_name:find("火焰灼烧", 1, true) then
-            local atlas, tex = NativeAssets.ResolveScrapbookIcon("icon_burnable.tex")
-            if atlas and tex then
-                return atlas, tex, false
-            end
-        end
         local base_name = source_name:match("^(.-)·") or source_name
 
         local candidates = {}

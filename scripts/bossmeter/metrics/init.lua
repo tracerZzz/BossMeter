@@ -68,16 +68,6 @@ function MetricsInit.RegisterBuiltins(collector)
     })
 
     -- 4. Resource Consumption
-    collector:RegisterMetric("armor_loss", {
-        name = "护甲耐久损耗",
-        category = "resource",
-        unit = "耐久",
-        aggregation = "sum",
-        chart_type = "bar",
-        track_timeseries = true,
-        order = 10,
-        description = "Boss 战期间护甲消耗的耐久度",
-    })
     collector:RegisterMetric("consumables_used", {
         name = "食物/药品消耗",
         category = "resource",
@@ -94,12 +84,10 @@ end
 function MetricsInit.AttachServerHooks(env, collector, config)
     local timeout = (config and config.combat_timeout) or 30
 
-    -- Attach component-level hooks for accurate combat, fire, groundpound, armor, mitigation, and healer tracking
+    -- Attach component-level hooks for accurate combat, fire, mitigation, and healer tracking
     DamageCollector.AttachCombatHook(env)
     SurvivalCollector.AttachHealthFireHook(env)
-    SurvivalCollector.AttachGroundPoundHook(env)
     SupportCollector.AttachInventoryHook(env, collector)
-    ResourceCollector.AttachArmorHook(env, collector)
     ResourceCollector.AttachHealerHook(env, collector)
 
     -- Attach Boss lifecycle & damage collector to epic entities

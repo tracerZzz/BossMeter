@@ -12,11 +12,9 @@ local BOSS_POOL = {
         name = "龙蝇",
         max_hp = 27500,
         taken_sources = {
-            { name = "龙蝇·普通攻击", icon = { prefab = "dragonfly" } },
-            { name = "龙蝇·暴怒普攻", icon = { prefab = "dragonfly" } },
-            { name = "龙蝇·震地冲击", icon = { prefab = "dragonfly" } },
-            { name = "岩浆虫",        icon = { prefab = "lavae" } },
-            { name = "龙蝇·火焰灼烧", icon = { tex = "icon_burnable.tex" } },
+            { name = "龙蝇",   icon = { prefab = "dragonfly" } },
+            { name = "岩浆虫", icon = { prefab = "lavae" } },
+            { name = "火焰",   icon = { tex = "icon_burnable.tex" } },
         },
     },
     {
@@ -24,9 +22,8 @@ local BOSS_POOL = {
         name = "独眼巨鹿",
         max_hp = 4000,
         taken_sources = {
-            { name = "独眼巨鹿·普通攻击", icon = { prefab = "deerclops" } },
-            { name = "独眼巨鹿·远程技能", icon = { prefab = "deerclops" } },
-            { name = "严寒",              icon = { tex = "icon_cold.tex" } },
+            { name = "独眼巨鹿", icon = { prefab = "deerclops" } },
+            { name = "严寒",     icon = { tex = "icon_cold.tex" } },
         },
     },
     {
@@ -34,8 +31,8 @@ local BOSS_POOL = {
         name = "蜂后",
         max_hp = 22500,
         taken_sources = {
-            { name = "蜂后·普通攻击", icon = { prefab = "beequeen" } },
-            { name = "嗡嗡蜜蜂",      icon = { prefab = "beeguard" } },
+            { name = "蜂后",     icon = { prefab = "beequeen" } },
+            { name = "嗡嗡蜜蜂", icon = { prefab = "beeguard" } },
         },
     },
     {
@@ -43,10 +40,7 @@ local BOSS_POOL = {
         name = "熊獾",
         max_hp = 6000,
         taken_sources = {
-            { name = "熊獾·普通攻击", icon = { prefab = "bearger" } },
-            { name = "熊獾·震地冲击", icon = { prefab = "bearger" } },
-            { name = "熊獾·飞跃重压", icon = { prefab = "bearger" } },
-            { name = "熊獾·连击",     icon = { prefab = "bearger" } },
+            { name = "熊獾", icon = { prefab = "bearger" } },
         },
     },
     {
@@ -63,9 +57,8 @@ local BOSS_POOL = {
         name = "克劳斯",
         max_hp = 10000,
         taken_sources = {
-            { name = "克劳斯·连击", icon = { prefab = "klaus" } },
-            { name = "克劳斯·撕咬", icon = { prefab = "klaus" } },
-            { name = "火焰灼烧",    icon = { tex = "icon_burnable.tex" } },
+            { name = "克劳斯", icon = { prefab = "klaus" } },
+            { name = "火焰",   icon = { tex = "icon_burnable.tex" } },
         },
     },
 }
@@ -152,7 +145,6 @@ function MockData.GenerateReports(count, player_count)
                         source_icon = tsrc.icon,
                     })
                     c:Record("mitigation", 80000 + i, p.id, p.name, absorbed, armor_name, ts, p.prefab)
-                    c:Record("armor_loss", 80000 + i, p.id, p.name, math.floor(absorbed * 0.85), armor_name, ts, p.prefab)
                 end
 
                 -- Occasional healing & consumables

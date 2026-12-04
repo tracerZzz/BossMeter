@@ -1,9 +1,30 @@
 -- scripts/bossmeter/metrics/survival.lua
--- Player survival metrics: granular damage taken (Boss moves, minions, fire/lava/env) and deaths.
+-- Player survival metrics: damage taken (Boss, minions, fire/env) and deaths.
 
 local Attribution = require("bossmeter/metrics/attribution")
 
 local SurvivalCollector = {}
+
+local function resolve_noncombat_source(inst, data, is_direct_boss, fallback_label)
+    local fire_ctx = inst._bossmeter_fire_ctx
+    local cause = data and data.cause
+    if fire_ctx or cause == "fire" then
+        return Attribution.GetSourceName("fire", "火焰"), { tex = "icon_burnable.tex" }
+    end
+    if cause == "lightning" then
+        return Attribution.GetSourceName("lightning", "闪电"), nil
+    end
+    local fire_doer = fire_ctx and fire_ctx.doer
+    local afflicter = (data and data.afflicter) or fire_doer
+    if afflicter then
+        return Attribution.ResolveAttackSource(afflicter, fallback_label, nil, is_direct_boss)
+    end
+    local icon_meta = nil
+    if type(cause) == "string" and cause ~= "" then
+        icon_meta = { prefab = cause }
+    end
+    return Attribution.GetSourceName(cause, fallback_label), icon_meta
+end
 
 --- Wrap Health:DoFireDamage to tag fire/lava burn healthdelta events with their exact doer.
 function SurvivalCollector.AttachHealthFireHook(env)
@@ -30,40 +51,8 @@ function SurvivalCollector.AttachHealthFireHook(env)
     end)
 end
 
---- Wrap GroundPounder damage ring methods so ANY vanilla or Mod Boss using groundpounder
--- is generically classified as shockwave damage (even when outer rings hit after state transition).
-function SurvivalCollector.AttachGroundPoundHook(env)
-    local function wrap_method(comp, method_name)
-        local orig = comp and comp[method_name]
-        if type(orig) ~= "function" then
-            return
-        end
-        comp[method_name] = function(self, ...)
-            local inst = self and self.inst
-            local prev = inst and inst._bossmeter_groundpound
-            if inst then
-                inst._bossmeter_groundpound = true
-            end
-            local ok, r1, r2 = pcall(orig, self, ...)
-            if inst then
-                inst._bossmeter_groundpound = prev
-            end
-            if not ok then
-                error(r1, 0)
-            end
-            return r1, r2
-        end
-    end
-
-    env.AddComponentPostInit("groundpounder", function(gp)
-        wrap_method(gp, "DestroyRing")
-        wrap_method(gp, "DestroyPoints")
-        wrap_method(gp, "GroundPound_Offscreen")
-    end)
-end
-
 function SurvivalCollector.AttachPlayer(player, collector)
-    -- Combat attacks: use damageresolved & generic Boss-agnostic move/skill classification
+    -- Combat attacks: use damageresolved & official attacker/weapon names
     player:ListenForEvent("attacked", function(inst, data)
         if not data then
             return
@@ -79,7 +68,16 @@ function SurvivalCollector.AttachPlayer(player, collector)
         end
         local is_direct_boss = (attacker_id ~= nil and attacker_id == boss_id)
         local pid, pname, pprefab = Attribution.GetPlayerInfo(inst)
-        local src, icon_meta = Attribution.ResolveAttackSource(data.attacker, "Boss攻击", data, is_direct_boss)
+        local src, icon_meta
+        if not data.attacker and data.stimuli == "darkness" then
+            src = Attribution.GetSourceName("darkness", "黑暗")
+            icon_meta = { tex = "icon_sanity.tex" }
+        elseif not data.attacker and data.stimuli == "electric" then
+            src = Attribution.GetSourceName("lightning", "闪电")
+            icon_meta = nil
+        else
+            src, icon_meta = Attribution.ResolveAttackSource(data.attacker, "Boss攻击", data, is_direct_boss)
+        end
         collector:Record("damage_taken", boss_id, pid, pname, dmg, src, GetTime(), pprefab, {
             touch_activity = is_direct_boss,
             combat_interaction = is_direct_boss,
@@ -112,23 +110,7 @@ function SurvivalCollector.AttachPlayer(player, collector)
 
         local is_direct_boss = (afflicter_id ~= nil and afflicter_id == boss_id)
         local pid, pname, pprefab = Attribution.GetPlayerInfo(inst)
-        local src, icon_meta
-        if fire_ctx or data.cause == "fire" then
-            if fire_doer and type(fire_doer) == "table" then
-                local doer_name = Attribution.GetSourceName(fire_doer, nil)
-                src = doer_name and (doer_name .. "·火焰灼烧") or "火焰灼烧"
-            else
-                src = "火焰灼烧"
-            end
-            icon_meta = { tex = "icon_burnable.tex" }
-        elseif afflicter then
-            src, icon_meta = Attribution.ResolveAttackSource(afflicter, "环境/持续伤害", nil, is_direct_boss)
-        else
-            src = Attribution.GetSourceName(data.cause, "环境/持续伤害")
-            if type(data.cause) == "string" and data.cause ~= "" then
-                icon_meta = { prefab = data.cause }
-            end
-        end
+        local src, icon_meta = resolve_noncombat_source(inst, data, is_direct_boss, "环境/持续伤害")
 
         collector:Record("damage_taken", boss_id, pid, pname, dmg, src, GetTime(), pprefab, {
             touch_activity = false,
@@ -147,23 +129,7 @@ function SurvivalCollector.AttachPlayer(player, collector)
         end
         local is_direct_boss = (afflicter_id ~= nil and afflicter_id == boss_id)
         local pid, pname, pprefab = Attribution.GetPlayerInfo(inst)
-        local src, icon_meta
-        if fire_ctx or (data and data.cause == "fire") then
-            if fire_doer and type(fire_doer) == "table" then
-                local doer_name = Attribution.GetSourceName(fire_doer, nil)
-                src = doer_name and (doer_name .. "·火焰灼烧") or "火焰灼烧"
-            else
-                src = "火焰灼烧"
-            end
-            icon_meta = { tex = "icon_burnable.tex" }
-        elseif afflicter then
-            src, icon_meta = Attribution.ResolveAttackSource(afflicter, "阵亡", nil, is_direct_boss)
-        else
-            src = Attribution.GetSourceName(data and data.cause, "阵亡")
-            if data and type(data.cause) == "string" and data.cause ~= "" then
-                icon_meta = { prefab = data.cause }
-            end
-        end
+        local src, icon_meta = resolve_noncombat_source(inst, data, is_direct_boss, "阵亡")
         collector:Record("deaths", boss_id, pid, pname, 1, src, GetTime(), pprefab, {
             touch_activity = false,
             source_icon = icon_meta,

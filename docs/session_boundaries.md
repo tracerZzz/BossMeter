@@ -32,7 +32,7 @@ stateDiagram-v2
   4. 外部 Mod 显式调用 `GLOBAL.BossMeter.StartBossSession(...)`。
 
 ### 2.2 参战隔离与事件归因（`Attribution.ResolveRelevantBoss`）
-玩家侧指标（承伤、死亡、治疗、护甲减伤/耐久、消耗品）禁止无条件归入全服最近活跃 Boss，必须通过 `Attribution.ResolveRelevantBoss(player, collector, preferred_boss_id, max_dist)` 判定归属：
+玩家侧指标（承伤、死亡、治疗、护甲减伤、消耗品）禁止无条件归入全服最近活跃 Boss，必须通过 `Attribution.ResolveRelevantBoss(player, collector, preferred_boss_id, max_dist)` 判定归属：
 1. 若存在显式攻击/致死来源（`preferred_boss_id`）且其对应会话活跃，直接归入该 Boss。
 2. 否则玩家必须满足以下条件之一：
    - 与该 Boss 实体的距离 `<= 40` 码（默认参与半径）；
@@ -45,7 +45,7 @@ stateDiagram-v2
   1. 玩家对 Boss 造成有效伤害（`damage.lua`）。
   2. Boss 直接攻击玩家（`damage.lua` 的 `onhitother` 与 `survival.lua` 中 `attacker == boss` 的 `attacked`）。
   3. 每 5 秒 `PruneTimeouts` 轮询前，检测到活跃 Boss 的 `combat.target` 仍可追溯到玩家时，调用 `TouchSession` 防止风筝拉扯期间误脱战。
-- **非续期行为**：纯玩家侧行为（`healing_done`、`mitigation`、`armor_loss`、`consumables_used`、`deaths` 以及非 Boss 本体的杂兵/环境 `damage_taken`）须传入 `{ touch_activity = false }`，防止玩家在基地回血或吃东西无限延长战斗。
+- **非续期行为**：纯玩家侧行为（`healing_done`、`mitigation`、`consumables_used`、`deaths` 以及非 Boss 本体的杂兵/环境 `damage_taken`）须传入 `{ touch_activity = false }`，防止玩家在基地回血或吃东西无限延长战斗。
 - **超时结束时间**：`PruneTimeouts` 触发 `outcome = "timeout"` 时，`end_time` 必须取 `session.last_activity_time`（最后一次有效战斗时刻），严禁把脱战等待的 `combat_timeout` 秒数计入战斗时长和 DPS 分母。
 
 ### 2.4 多 Boss 状态与微战报过滤

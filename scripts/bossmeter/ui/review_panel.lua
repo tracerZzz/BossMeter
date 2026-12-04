@@ -42,7 +42,7 @@ local PLAYER_COLOURS = {
     { 0.74, 0.88, 0.42, 1 },
 }
 
--- 7 core metric columns in Overview Scoreboard (icon header + sortable + cell hover details)
+-- 6 core metric columns in Overview Scoreboard (icon header + sortable + cell hover details)
 local METRIC_COLUMNS = {
     {
         key = "damage",
@@ -51,8 +51,8 @@ local METRIC_COLUMNS = {
         hover_hdr = "总伤害与占比\n点击切换升序/降序",
         tex = "icon_damage.tex",
         tint = { 1.00, 0.86, 0.68, 1 },
-        x = -126,
-        w = 132,
+        x = -122,
+        w = 140,
         is_damage = true,
     },
     {
@@ -62,18 +62,20 @@ local METRIC_COLUMNS = {
         hover_hdr = "承受伤害\n点击切换升序/降序",
         tex = "icon_health.tex",
         tint = { 0.96, 0.50, 0.46, 1 },
-        x = -18,
-        w = 78,
+        x = -4,
+        w = 90,
+        hide_tooltip_slot = true,
+        tooltip_fallback_tex = "icon_damage.tex",
     },
     {
         key = "mitigation",
         metric_id = "mitigation",
         label = "护甲减伤",
-        hover_hdr = "护甲减伤\n点击切换升序/降序",
+        hover_hdr = "护甲减伤（装备抵消的物理与位面伤害，含格挡与减伤）\n点击切换升序/降序",
         tex = "icon_armor.tex",
         tint = { 0.62, 0.84, 1.00, 1 },
-        x = 62,
-        w = 78,
+        x = 90,
+        w = 90,
     },
     {
         key = "healing",
@@ -82,8 +84,8 @@ local METRIC_COLUMNS = {
         hover_hdr = "治疗/回血\n点击切换升序/降序",
         tex = "icon_health.tex",
         tint = { 0.48, 0.94, 0.56, 1 },
-        x = 142,
-        w = 78,
+        x = 184,
+        w = 90,
     },
     {
         key = "deaths",
@@ -93,19 +95,11 @@ local METRIC_COLUMNS = {
         atlas = "images/avatars.xml",
         tex = "avatar_ghost_wilson.tex",
         tint = { 0.94, 0.46, 0.44, 1 },
-        x = 212,
-        w = 58,
+        x = 270,
+        w = 74,
         is_int = true,
-    },
-    {
-        key = "armor_loss",
-        metric_id = "armor_loss",
-        label = "护甲耐久损耗",
-        hover_hdr = "护甲耐久损耗\n点击切换升序/降序",
-        tex = "icon_wrench.tex",
-        tint = { 0.95, 0.78, 0.42, 1 },
-        x = 282,
-        w = 78,
+        hide_tooltip_slot = true,
+        tooltip_fallback_tex = "icon_damage.tex",
     },
     {
         key = "consumables",
@@ -114,8 +108,8 @@ local METRIC_COLUMNS = {
         hover_hdr = "食物/药品消耗次数\n点击切换升序/降序",
         tex = "icon_food.tex",
         tint = { 0.94, 0.90, 0.80, 1 },
-        x = 360,
-        w = 74,
+        x = 354,
+        w = 86,
         is_int = true,
     },
 }
@@ -1148,17 +1142,24 @@ function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, so
         empty:SetClickable(false)
     else
         local val_col = (col_spec and col_spec.tint) or { 0.95, 0.92, 0.84, 1 }
+        local show_slot = not (col_spec and col_spec.hide_tooltip_slot)
+        local fallback_spec = col_spec
+        if col_spec and col_spec.tooltip_fallback_tex then
+            fallback_spec = { tex = col_spec.tooltip_fallback_tex, tint = col_spec.tint }
+        end
         for idx, entry in ipairs(sources) do
             local ry = top_y - header_h - 6 - (idx - 0.5) * row_h
             local icon_meta = source_icons and source_icons[entry.name]
 
-            -- Subtle dark slot frame behind each item/boss logo
-            local slot_bg = self.rich_tooltip:AddChild(Image("images/hud.xml", "inv_slot.tex"))
-            slot_bg:ScaleToSize(24, 24)
-            slot_bg:SetPosition(-card_w / 2 + 22, ry, 0)
-            slot_bg:SetClickable(false)
+            if show_slot then
+                -- Subtle dark slot frame behind each item logo
+                local slot_bg = self.rich_tooltip:AddChild(Image("images/hud.xml", "inv_slot.tex"))
+                slot_bg:ScaleToSize(24, 24)
+                slot_bg:SetPosition(-card_w / 2 + 22, ry, 0)
+                slot_bg:SetClickable(false)
+            end
 
-            local logo = self.rich_tooltip:AddChild(NativeAssets.CreateSourceIcon(entry.name, 20, col_spec, icon_meta))
+            local logo = self.rich_tooltip:AddChild(NativeAssets.CreateSourceIcon(entry.name, 20, fallback_spec, icon_meta))
             logo:SetPosition(-card_w / 2 + 22, ry, 0)
             logo:SetClickable(false)
 
@@ -1292,7 +1293,6 @@ function ReviewPanel:BuildSortedPlayers(report, sort_key, sort_desc)
             mitigation = get_metric_val(report, "mitigation", pid),
             healing = get_metric_val(report, "healing_done", pid),
             deaths = get_metric_val(report, "deaths", pid),
-            armor_loss = get_metric_val(report, "armor_loss", pid),
             consumables = get_metric_val(report, "consumables_used", pid),
         })
     end

@@ -6,6 +6,7 @@
 
 ## [Unreleased] - 总览表格交互重做、排序滚动、高光称号与暂隐 DPS
 
+- **移除冗余指标「护甲耐久损耗 (`armor_loss`)」**（`metrics/init.lua` / `metrics/resource.lua` / `awards.lua` / `review_panel.lua` / `mock_data.lua` / `tests/`）：鉴于常规护甲耐久消耗与「护甲减伤 (`mitigation`)」高度重合且后者更统一（HP 量纲且覆盖格挡与位面/阵营减伤），移除 `armor_loss` 采集钩子、指标注册及「碎甲狂魔」称号；战绩总览与时间线精简为 6 项核心指标并重新均匀分配列宽，同时在「护甲减伤」表头悬停提示中补充口径说明。
 - **地上/地下战报统一汇总与跨分片同步**（`session.lua` / `sync.lua` / `modmain.lua` / `review_panel.lua` / `test_sync.lua`）：
   - 为每条战报生成全局唯一 `report_id` 与来源世界元信息（`shard_id` / `world_type` / `world_label`「地上 / 地下」），并在详情副标题中展示来源世界。
   - 新增服务端历史存储与去重逻辑（`Sync.NewServerStore` / `Sync.GetReportId` / `Sync.ExportReportsOldestFirst`），以及 `ShardSyncReport` / `ShardRequestHistory` 跨分片 Shard ModRPC，实现 Master 与 Caves 战报实时双向汇总与自动补齐。

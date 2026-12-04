@@ -1,50 +1,9 @@
 -- scripts/bossmeter/metrics/resource.lua
--- Player resource consumption metrics: armor durability loss & consumables (food / healing items) used.
+-- Player resource consumption metrics: consumables (food / healing items) used.
 
 local Attribution = require("bossmeter/metrics/attribution")
 
 local ResourceCollector = {}
-
---- Wrap Armor:TakeDamage to accurately track real armor durability loss with icon metadata.
-function ResourceCollector.AttachArmorHook(env, collector)
-    env.AddComponentPostInit("armor", function(armor)
-        if not armor or type(armor.TakeDamage) ~= "function" then
-            return
-        end
-        local orig_take_damage = armor.TakeDamage
-        armor.TakeDamage = function(self, damage_amount)
-            local inst = self and self.inst
-            local owner = inst and inst.components and inst.components.inventoryitem
-                and inst.components.inventoryitem.owner
-            local is_player_armor = owner and owner.HasTag and owner:HasTag("player")
-
-            if not is_player_armor or self.indestructible then
-                return orig_take_damage(self, damage_amount)
-            end
-
-            local prev_condition = (type(self.condition) == "number") and self.condition or 0
-            local armor_name = Attribution.GetSourceName(inst, "护甲耐久")
-            local armor_icon = Attribution.ExtractIconMeta(inst)
-
-            local r1, r2 = orig_take_damage(self, damage_amount)
-
-            local curr_condition = (type(self.condition) == "number") and self.condition or 0
-            local actual_loss = prev_condition - curr_condition
-            if actual_loss > 0 then
-                local boss_id = Attribution.ResolveRelevantBoss(owner, collector)
-                if boss_id then
-                    local pid, pname, pprefab = Attribution.GetPlayerInfo(owner)
-                    collector:Record("armor_loss", boss_id, pid, pname, actual_loss, armor_name, GetTime(), pprefab, {
-                        touch_activity = false,
-                        source_icon = armor_icon,
-                    })
-                end
-            end
-
-            return r1, r2
-        end
-    end)
-end
 
 --- Wrap Healer:Heal to track healing item consumption and pass healer & icon context to healthdelta.
 function ResourceCollector.AttachHealerHook(env, collector)

@@ -62,17 +62,6 @@ local AWARD_DEFS = {
         tint = { 0.98, 0.36, 0.34, 1 },
     },
     {
-        id = "armor_breaker",
-        field = "armor_loss",
-        min_val = 1,
-        title = "碎甲狂魔",
-        fmt = function(p)
-            return string.format("【碎甲狂魔】护甲耐久损耗最高 (%.0f)", p.armor_loss)
-        end,
-        tex = "icon_wrench.tex",
-        tint = { 0.98, 0.72, 0.30, 1 },
-    },
-    {
         id = "gourmet",
         field = "consumables",
         min_val = 2,
@@ -86,7 +75,7 @@ local AWARD_DEFS = {
 }
 
 --- Compute standout highlight awards per player.
--- @param players table Array of player stat records { pid, name, damage, taken, mitigation, healing, deaths, armor_loss, consumables }
+-- @param players table Array of player stat records { pid, name, damage, taken, mitigation, healing, deaths, consumables }
 -- @param max_per_player number|nil Maximum badge icons displayed per player (default 3)
 -- @return table Map of [pid] -> array of { id, title, hover, tex, atlas, tint }
 function Awards.Compute(players, max_per_player)

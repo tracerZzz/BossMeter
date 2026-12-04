@@ -13,11 +13,11 @@ local function has_award(list, id)
 end
 
 return function(T)
-    -- 1. Multi-player distinct awards across all 7 metrics
+    -- 1. Multi-player distinct awards across all 6 metrics
     local players = {
-        { pid = "P1", name = "Wolfgang", damage = 3200, taken = 50,  mitigation = 200, healing = 20,  deaths = 0, armor_loss = 100, consumables = 1 },
-        { pid = "P2", name = "Wigfrid",  damage = 1400, taken = 240, mitigation = 980, healing = 40,  deaths = 0, armor_loss = 650, consumables = 2 },
-        { pid = "P3", name = "Wortox",   damage = 800,  taken = 90,  mitigation = 120, healing = 360, deaths = 2, armor_loss = 80,  consumables = 6 },
+        { pid = "P1", name = "Wolfgang", damage = 3200, taken = 50,  mitigation = 200, healing = 20,  deaths = 0, consumables = 1 },
+        { pid = "P2", name = "Wigfrid",  damage = 1400, taken = 240, mitigation = 980, healing = 40,  deaths = 0, consumables = 2 },
+        { pid = "P3", name = "Wortox",   damage = 800,  taken = 90,  mitigation = 120, healing = 360, deaths = 2, consumables = 6 },
     }
     local map = Awards.Compute(players, 4)
 
@@ -27,7 +27,6 @@ return function(T)
 
     T.assert_true(has_award(map["P2"], "iron_wall"), "P2 wins iron_wall (mitigation)")
     T.assert_true(has_award(map["P2"], "frontline_tank"), "P2 wins frontline_tank (taken)")
-    T.assert_true(has_award(map["P2"], "armor_breaker"), "P2 wins armor_breaker (armor_loss)")
 
     T.assert_true(has_award(map["P3"], "field_medic"), "P3 wins field_medic (healing)")
     T.assert_true(has_award(map["P3"], "ghost_visitor"), "P3 wins ghost_visitor (deaths)")
@@ -35,14 +34,14 @@ return function(T)
 
     -- 2. Zero values & threshold guard (consumables < 2 should not win gourmet)
     local low_players = {
-        { pid = "Q1", name = "Wilson", damage = 0, taken = 0, mitigation = 0, healing = 0, deaths = 0, armor_loss = 0, consumables = 1 },
+        { pid = "Q1", name = "Wilson", damage = 0, taken = 0, mitigation = 0, healing = 0, deaths = 0, consumables = 1 },
     }
     local low_map = Awards.Compute(low_players, 4)
     T.assert_eq(#low_map["Q1"], 0, "no awards granted when all metrics are zero or below min_val")
 
     -- 3. Per-player badge cap respected in solo fights
     local solo = {
-        { pid = "S1", name = "Solo", damage = 4000, taken = 150, mitigation = 900, healing = 120, deaths = 1, armor_loss = 500, consumables = 5 },
+        { pid = "S1", name = "Solo", damage = 4000, taken = 150, mitigation = 900, healing = 120, deaths = 1, consumables = 5 },
     }
     local solo_map = Awards.Compute(solo, 3)
     T.assert_eq(#solo_map["S1"], 3, "solo player awards capped at max_per_player=3")
@@ -50,8 +49,8 @@ return function(T)
 
     -- 4. Ties share awards
     local tied = {
-        { pid = "T1", name = "A", damage = 1000, taken = 0, mitigation = 0, healing = 0, deaths = 0, armor_loss = 0, consumables = 0 },
-        { pid = "T2", name = "B", damage = 1000, taken = 0, mitigation = 0, healing = 0, deaths = 0, armor_loss = 0, consumables = 0 },
+        { pid = "T1", name = "A", damage = 1000, taken = 0, mitigation = 0, healing = 0, deaths = 0, consumables = 0 },
+        { pid = "T2", name = "B", damage = 1000, taken = 0, mitigation = 0, healing = 0, deaths = 0, consumables = 0 },
     }
     local tied_map = Awards.Compute(tied, 4)
     T.assert_true(has_award(tied_map["T1"], "mvp_damage"), "T1 shares tied mvp_damage")

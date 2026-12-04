@@ -17,13 +17,13 @@ return function(T)
     })
     T.assert_true(ok, "register damage_total: " .. tostring(err))
 
-    local ok2 = reg:RegisterMetric("armor_loss", {
-        name = "护甲耐久损耗",
+    local ok2 = reg:RegisterMetric("consumables_used", {
+        name = "食物/药品消耗",
         category = "resource",
-        unit = "耐久",
+        unit = "次",
         order = 40,
     })
-    T.assert_true(ok2, "register armor_loss")
+    T.assert_true(ok2, "register consumables_used")
 
     -- Custom external mod metric
     local ok3 = reg:RegisterMetric("mod_elemental_burn", {

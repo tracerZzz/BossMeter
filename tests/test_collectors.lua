@@ -85,9 +85,7 @@ return function(T)
         local env = make_mock_env()
         DamageCollector.AttachCombatHook(env)
         SurvivalCollector.AttachHealthFireHook(env)
-        SurvivalCollector.AttachGroundPoundHook(env)
         SupportCollector.AttachInventoryHook(env, collector)
-        ResourceCollector.AttachArmorHook(env, collector)
         ResourceCollector.AttachHealerHook(env, collector)
 
         -- Entities
@@ -303,8 +301,7 @@ return function(T)
         env.ApplyComponent("inventory", inv)
 
         now = 105.0
-        inv:ApplyDamage(75, boss, nil, { planar = 15 }) -- 60 physical + 10 planar absorbed = 70 mitigation; 60 armor_loss
-        indestructible_armor.components.armor:TakeDamage(50) -- indestructible -> 0 armor_loss
+        inv:ApplyDamage(75, boss, nil, { planar = 15 }) -- 60 physical + 10 planar absorbed = 70 mitigation
 
         -- 6. Healing (overheal clamp + teammate Healer:Heal attribution) & Consumables
         now = 106.0
@@ -389,11 +386,11 @@ return function(T)
         T.assert_eq(summary.start_day, 12, "start_day recorded from TheWorld.state.cycles + 1")
         T.assert_near(summary.start_day_time, 0.25, 1e-4, "start_day_time recorded from TheWorld.state.time")
         T.assert_eq(summary.end_day, 13, "end_day recorded when fight crosses into next day")
-        for _, mid in ipairs({ "damage_total", "damage_taken", "mitigation", "deaths", "healing_done", "armor_loss", "consumables_used" }) do
-            T.assert_true(summary.metrics[mid] and summary.metrics[mid].series ~= nil, "all 7 core metrics record timeseries: " .. mid)
+        for _, mid in ipairs({ "damage_total", "damage_taken", "mitigation", "deaths", "healing_done", "consumables_used" }) do
+            T.assert_true(summary.metrics[mid] and summary.metrics[mid].series ~= nil, "all 6 core metrics record timeseries: " .. mid)
         end
 
-        -- Assertions for all 7 metrics
+        -- Assertions for all 6 metrics
         local dmg = summary.metrics["damage_total"]
         T.assert_near(dmg.totals["KU_P1"], 59.5 + 68.0 + 20.0 + 20.0, 1e-4, "damage_total clamps overkill and sums accurately")
         T.assert_near(dmg.sources["KU_P1"]["火腿棒"], 59.5, 1e-4, "first hit attributed to hambat")
@@ -403,7 +400,7 @@ return function(T)
         local taken = summary.metrics["damage_taken"]
         T.assert_near(taken.totals["KU_P1"], 25.0, 1e-4, "damage_taken uses damageresolved (15) + fire (10), ignores redirect (0) and no double count")
         T.assert_near(taken.sources["KU_P1"]["独眼巨鹿"], 15.0, 1e-4, "combat damage_taken attributed to boss")
-        T.assert_near(taken.sources["KU_P1"]["火焰灼烧"], 10.0, 1e-4, "non-combat fire damage_taken categorized as fire burn")
+        T.assert_near(taken.sources["KU_P1"]["火焰"], 10.0, 1e-4, "non-combat fire damage_taken attributed to fire")
 
         local deaths = summary.metrics["deaths"]
         T.assert_eq(deaths.totals["KU_P1"], 1, "deaths recorded")
@@ -418,10 +415,6 @@ return function(T)
         T.assert_eq(summary.metric_defs["mitigation"].category, "survival", "mitigation is categorized under survival")
         T.assert_near(mit.totals["KU_P1"], 70.0, 1e-4, "mitigation captures physical (60) + planar (10) absorption")
         T.assert_near(mit.sources["KU_P1"]["橄榄球头盔"], 70.0, 1e-4, "mitigation attributed to equipped armor")
-
-        local armor = summary.metrics["armor_loss"]
-        T.assert_near(armor.totals["KU_P1"], 60.0, 1e-4, "armor_loss captures real durability loss and ignores indestructible armor")
-        T.assert_near(armor.sources["KU_P1"]["橄榄球头盔"], 60.0, 1e-4, "armor_loss attributed to helmet")
 
         local cons = summary.metrics["consumables_used"]
         T.assert_eq(cons.totals["KU_P2"], 1, "successful Healer:Heal counts as consumable for doer, failed heal ignored")
@@ -505,21 +498,24 @@ return function(T)
         -- Dragonfly GroundPounder outer ring hitting even after SG transitioned to idle!
         dfly.sg.currentstate.name = "idle"
         dfly.components.groundpounder:DestroyRing(p1)
-        -- Minion lavae hit (non-epic, should NOT append "·普通攻击")
+        -- Minion lavae hit (non-epic) + environmental darkness & lightning
         p1.components.combat:GetAttacked_Internal(lavae, 50, nil, nil, nil, 12)
+        p1.components.combat:GetAttacked_Internal(nil, 50, nil, "darkness", nil, 14)
+        p1:PushEvent("healthdelta", { oldpercent = 1.0, newpercent = 1.0 - (8 / p1.components.health.maxhealth), amount = -8, cause = "lightning" })
 
         local df_summary = collector:EndBossSession(6001, 210.0, "victory")
         local df_taken = df_summary.metrics["damage_taken"].sources["KU_P1"]
-        T.assert_near(df_taken["龙蝇·普通攻击"], 15.0, 1e-4, "dragonfly normal attack categorized")
-        T.assert_near(df_taken["龙蝇·暴怒普攻"], 30.0, 1e-4, "dragonfly enraged attack categorized")
-        T.assert_near(df_taken["龙蝇·震地冲击"], 40.0, 1e-4, "groundpounder hook classifies outer shockwave ring generically")
-        T.assert_near(df_taken["龙蝇·火焰灼烧"], 5.0, 1e-4, "dragonfly fire burn categorized")
-        T.assert_near(df_taken["岩浆虫"], 12.0, 1e-4, "minion stays clean without generic attack suffix")
+        T.assert_near(df_taken["龙蝇"], 15.0 + 30.0 + 40.0, 1e-4, "dragonfly attacks stay on official boss name without fabricated move suffixes")
+        T.assert_near(df_taken["火焰"], 5.0, 1e-4, "fire damage unified under official fire label without doer prefix")
+        T.assert_near(df_taken["岩浆虫"], 12.0, 1e-4, "minion stays clean")
+        T.assert_near(df_taken["黑暗"], 14.0, 1e-4, "attackerless darkness attack attributed to darkness")
+        T.assert_near(df_taken["闪电"], 8.0, 1e-4, "lightning healthdelta attributed to lightning")
 
         T.assert_eq(df_summary.source_icons["烈焰魔剑"].atlas, "images/mod_weapons.xml", "mod item atlasname recorded in source_icons")
         T.assert_eq(df_summary.source_icons["烈焰魔剑"].image, "flame_blade", "mod item imagename recorded in source_icons")
-        T.assert_eq(df_summary.source_icons["龙蝇·震地冲击"].prefab, "dragonfly", "boss move carries boss prefab icon meta")
-        T.assert_eq(df_summary.source_icons["龙蝇·火焰灼烧"].tex, "icon_burnable.tex", "fire burn carries burnable icon meta")
+        T.assert_eq(df_summary.source_icons["龙蝇"].prefab, "dragonfly", "boss carries boss prefab icon meta")
+        T.assert_eq(df_summary.source_icons["火焰"].tex, "icon_burnable.tex", "fire damage carries burnable icon meta")
+        T.assert_eq(df_summary.source_icons["黑暗"].tex, "icon_sanity.tex", "darkness carries sanity icon meta")
 
         -- 10. Arbitrary unknown Mod Boss: zero per-Boss config required
         local mod_boss = make_entity({
@@ -577,15 +573,9 @@ return function(T)
 
         local mb_summary = collector:EndBossSession(7001, 310.0, "victory")
         local mb_taken = mb_summary.metrics["damage_taken"].sources["KU_P1"]
-        T.assert_near(mb_taken["虚空巨像·震地冲击"], 25.0, 1e-4, "mod boss groundpounder detected generically")
-        T.assert_near(mb_taken["虚空巨像·远程技能"], 10.0, 1e-4, "mod boss laser state classified as ranged skill")
-        T.assert_near(mb_taken["虚空巨像·冲锋突袭"], 11.0, 1e-4, "mod boss charge state classified as rush")
-        T.assert_near(mb_taken["虚空巨像·飞跃重压"], 12.0, 1e-4, "running_butt_pre prioritizes leap/butt over run")
-        T.assert_near(mb_taken["虚空巨像·连击"], 13.0, 1e-4, "attack_combo2 prioritizes combo over normal attack")
-        T.assert_near(mb_taken["虚空巨像·电击"], 14.0, 1e-4, "electric stimuli classified generically")
+        T.assert_near(mb_taken["虚空巨像"], 25.0 + 10.0 + 11.0 + 12.0 + 13.0 + 14.0 + 17.0, 1e-4, "mod boss attacks stay on official boss name without fabricated suffixes")
         T.assert_near(mb_taken["虚空巨像·虚空长枪"], 16.0, 1e-4, "distinct named boss weapon classified with weapon name")
         T.assert_eq(mb_summary.source_icons["虚空巨像·虚空长枪"].atlas, "images/void.xml", "boss weapon icon meta preserved")
-        T.assert_near(mb_taken["虚空巨像"], 17.0, 1e-4, "unknown exotic state falls back cleanly to boss name")
     end)
 
     rawset(_G, "GetTime", orig_get_time)
