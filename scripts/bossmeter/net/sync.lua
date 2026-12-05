@@ -424,12 +424,18 @@ function Sync.Setup(env, collector, store, config)
         if not rpc then
             return
         end
+        -- DST C++ SendModRPCToShard accepts nil (all connected shards) or a list table of shard IDs;
+        -- passing a bare string triggers "Invalid RPC sender list" on Secondary shards.
+        local shard_target = target_shard_id
+        if shard_target ~= nil and type(shard_target) ~= "table" then
+            shard_target = { tostring(shard_target) }
+        end
         local encoded = Serializer.Encode(summary)
         local chunks = Serializer.ChunkPayload(encoded, CHUNK_SIZE)
         local msg_id = next_scoped_msg_id()
         local total = #chunks
         for idx, chunk in ipairs(chunks) do
-            env.SendModRPCToShard(rpc, target_shard_id, msg_id, idx, total, chunk)
+            env.SendModRPCToShard(rpc, shard_target, msg_id, idx, total, chunk)
         end
     end
 
@@ -498,9 +504,6 @@ function Sync.Setup(env, collector, store, config)
     end
 
     local function sync_history_to_shard(target_shard_id)
-        if target_shard_id == nil then
-            return
-        end
         local ordered = Sync.ExportReportsOldestFirst(server_store)
         for _, summary in ipairs(ordered) do
             send_report_to_shard(target_shard_id, summary)
@@ -616,19 +619,29 @@ function Sync.Setup(env, collector, store, config)
                         end
                     end
                 else
-                    -- Secondary shard (e.g. Caves): pull unified history from Master once ready
-                    local function request_master_history()
+                    -- Secondary shard (e.g. Caves): bidirectionally sync with Master on boot and on (re)connect
+                    local function sync_with_master()
                         if env.SendModRPCToShard and env.GetShardModRPC then
                             local rpc = env.GetShardModRPC(RPC_NAMESPACE, "ShardRequestHistory")
                             if rpc then
-                                env.SendModRPCToShard(rpc, get_master_shard_id())
+                                env.SendModRPCToShard(rpc, nil)
                             end
                         end
+                        sync_history_to_shard(nil)
                     end
                     if inst.DoTaskInTime then
-                        inst:DoTaskInTime(1, request_master_history)
+                        inst:DoTaskInTime(1, sync_with_master)
                     else
-                        request_master_history()
+                        sync_with_master()
+                    end
+                    if inst.ListenForEvent then
+                        inst:ListenForEvent("ms_newmastersessionid", function()
+                            if inst.DoTaskInTime then
+                                inst:DoTaskInTime(0.5, sync_with_master)
+                            else
+                                sync_with_master()
+                            end
+                        end)
                     end
                 end
             end)
@@ -691,7 +704,7 @@ function Sync.Setup(env, collector, store, config)
                 if is_master_shard() then
                     forward_report_to_other_shards(summary, nil)
                 else
-                    send_report_to_shard(get_master_shard_id(), summary)
+                    send_report_to_shard(nil, summary)
                 end
             end
         end)

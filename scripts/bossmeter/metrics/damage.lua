@@ -5,17 +5,19 @@ local Attribution = require("bossmeter/metrics/attribution")
 
 local DamageCollector = {}
 
-local function ensure_boss_session(boss, collector, now)
+local function ensure_boss_session(boss, collector, now, pre_hit_hp_pct)
     if collector:GetSession(boss.GUID) then
         return true
     end
-    -- Never start a brand-new session for an already-dead Boss (e.g. post-death healthdelta/attacked events)
-    if boss._bossmeter_dead or (boss.components.health and boss.components.health.IsDead and boss.components.health:IsDead()) then
+    -- Allow resuming a pending-timeout session even on a killing blow (where "death" fires before "healthdelta"),
+    -- while still blocking brand-new sessions for already-dead Bosses.
+    local is_pending = collector.GetPendingSession and collector:GetPendingSession(boss.GUID) ~= nil
+    if not is_pending and (boss._bossmeter_dead or (boss.components.health and boss.components.health.IsDead and boss.components.health:IsDead())) then
         return false
     end
     local max_hp = (boss.components.health and boss.components.health.maxhealth) or 0
     local name = (boss.GetDisplayName and boss:GetDisplayName()) or boss.prefab or "Boss"
-    collector:StartBossSession(boss.GUID, boss.prefab, name, now, max_hp, boss)
+    collector:StartBossSession(boss.GUID, boss.prefab, name, now, max_hp, boss, pre_hit_hp_pct)
     return true
 end
 
@@ -102,7 +104,7 @@ function DamageCollector.AttachBoss(boss, collector)
         end
 
         local now = GetTime()
-        if not ensure_boss_session(inst, collector, now) then
+        if not ensure_boss_session(inst, collector, now, data.oldpercent) then
             return
         end
 

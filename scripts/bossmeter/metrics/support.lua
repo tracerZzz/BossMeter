@@ -119,7 +119,7 @@ end
 function SupportCollector.AttachPlayer(player, collector)
     -- Effective healing received / applied (clamped against overheal, supports teammate healer attribution)
     player:ListenForEvent("healthdelta", function(inst, data)
-        if not data then
+        if not data or data.amount == 0 then
             return
         end
         local effective_heal = Attribution.CalcActualHealthDelta(inst, data)

@@ -66,6 +66,23 @@ end
 -- Attach server-side Boss & Player collectors
 if GLOBAL.TheNet and GLOBAL.TheNet:GetIsServer() then
     MetricsInit.AttachServerHooks(env, collector, config)
+    local SurvivalCollector = require("bossmeter/metrics/survival")
+    local SupportCollector = require("bossmeter/metrics/support")
+    local ResourceCollector = require("bossmeter/metrics/resource")
+    GLOBAL.BossMeter._Debug = {
+        AttachPlayer = function(player)
+            if not player then return end
+            SurvivalCollector.AttachPlayer(player, collector)
+            SupportCollector.AttachPlayer(player, collector)
+            ResourceCollector.AttachPlayer(player, collector)
+        end,
+        GetCollector = function()
+            return collector
+        end,
+        GetServerReports = function()
+            return (client_store._server_store and client_store._server_store.reports) or {}
+        end,
+    }
 end
 
 -- Attach client-side HUD indicator & post-combat review panel

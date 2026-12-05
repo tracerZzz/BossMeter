@@ -87,7 +87,7 @@ function SurvivalCollector.AttachPlayer(player, collector)
 
     -- Non-combat damage taken during Boss fights (e.g. fire/lava burn, overheating, freezing)
     player:ListenForEvent("healthdelta", function(inst, data)
-        if not data or inst._bossmeter_attack_ctx then
+        if not data or inst._bossmeter_attack_ctx or data.amount == 0 then
             return
         end
         local actual_delta = Attribution.CalcActualHealthDelta(inst, data)

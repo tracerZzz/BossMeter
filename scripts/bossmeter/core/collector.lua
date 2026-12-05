@@ -33,9 +33,9 @@ function Collector:ListMetrics(category)
 end
 
 --- Start a Boss fight session (idempotent if already active; resumes pending-timeout if applicable).
-function Collector:StartBossSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity)
+function Collector:StartBossSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity, pre_hit_hp_pct)
     local existed = self.sessions:GetSession(boss_id) ~= nil
-    local session, err, resumed, expired_pending = self.sessions:StartSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity)
+    local session, err, resumed, expired_pending = self.sessions:StartSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity, pre_hit_hp_pct)
     if expired_pending then
         for _, cb in ipairs(self.on_session_end_callbacks) do
             cb(expired_pending)

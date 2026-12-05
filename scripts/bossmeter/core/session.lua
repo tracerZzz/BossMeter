@@ -98,7 +98,7 @@ end
 -- @param boss_name string Display name
 -- @param start_time number Current world/game time in seconds
 -- @param boss_max_hp number|nil Optional max HP
-function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity)
+function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time, boss_max_hp, boss_entity, pre_hit_hp_pct)
     if boss_id == nil then
         return nil, "boss_id is required"
     end
@@ -116,11 +116,12 @@ function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time
     if pending then
         local ent = boss_entity or pending.entity
         local is_full_hp = false
-        if ent and ent.IsValid and ent:IsValid() and ent.components and ent.components.health and ent.components.health.GetPercent then
-            local pct = ent.components.health:GetPercent()
-            if type(pct) == "number" and pct >= 0.999 then
-                is_full_hp = true
-            end
+        local pct = pre_hit_hp_pct
+        if pct == nil and ent and ent.IsValid and ent:IsValid() and ent.components and ent.components.health and ent.components.health.GetPercent then
+            pct = ent.components.health:GetPercent()
+        end
+        if type(pct) == "number" and pct >= 0.999 then
+            is_full_hp = true
         end
         self.pending_timeout_sessions[boss_id] = nil
         if not is_full_hp then
