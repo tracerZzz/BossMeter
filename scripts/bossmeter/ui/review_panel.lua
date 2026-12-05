@@ -570,8 +570,7 @@ local ReviewPanel = Class(Widget, function(self, store, client_prefs)
     self.prefs_btn:SetPosition(354, banner_y, 0)
     self.prefs_btn:SetHoverText(I18n.T("btn_settings_hover"), { offset_y = -30 })
     local prefs_ic = self.prefs_btn:AddChild(Image("images/button_icons.xml", "configure_mod.tex"))
-    prefs_ic:ScaleToSize(21, 21)
-    prefs_ic:SetTint(0.16, 0.11, 0.06, 0.96)
+    prefs_ic:ScaleToSize(22, 22)
     prefs_ic:SetClickable(false)
     if not self.prefs then
         self.prefs_btn:Hide()
@@ -1007,7 +1006,6 @@ function ReviewPanel:RebuildPrefsPopup()
             hk_btn:SetPosition(btn_x, ry, 0)
         else
             local is_open = (self.active_prefs_dropdown == row.key)
-            local arrow = is_open and "  ▲" or "  ▼"
             local dd_btn = card:AddChild(TEMPLATES.StandardButton(function()
                 self:StopHotkeyCapture(false)
                 if self.active_prefs_dropdown == row.key then
@@ -1016,10 +1014,16 @@ function ReviewPanel:RebuildPrefsPopup()
                     self.active_prefs_dropdown = row.key
                 end
                 self:RebuildPrefsPopup()
-            end, row.value .. arrow, { btn_w, btn_h }))
+            end, row.value, { btn_w, btn_h }))
             configure_sized_button(dd_btn, btn_w, btn_h, 1.04)
             dd_btn:SetTextSize(14)
             dd_btn:SetPosition(btn_x, ry, 0)
+            local caret = dd_btn:AddChild(Image("images/global_redux.xml", "arrow2_right.tex"))
+            caret:ScaleToSize(9, 11)
+            caret:SetRotation(is_open and -90 or 90)
+            caret:SetPosition(btn_w / 2 - 18, 0, 0)
+            caret:SetTint(0.16, 0.11, 0.06, 0.92)
+            caret:SetClickable(false)
             if is_open then
                 open_menu_spec = { row = row, y = ry }
             end
@@ -1082,16 +1086,22 @@ function ReviewPanel:RebuildPrefsPopup()
                 item_btn:SetImageNormalColour(0.14, 0.11, 0.08, 0.01)
             end
             item_btn:SetImageFocusColour(0.46, 0.36, 0.18, 0.96)
-            item_btn:SetImageDownColour(0.32, 0.24, 0.12, 0.96)
             item_btn:SetOnClick(function()
                 row.onselect(opt.value)
             end)
 
-            local prefix = selected and "●  " or "    "
-            local txt = item_btn:AddChild(Text(BODYTEXTFONT, 14, prefix .. opt.label))
+            if selected then
+                local bar = item_btn:AddChild(Image("images/global.xml", "square.tex"))
+                bar:SetSize(3, opt_h - 10)
+                bar:SetPosition(-menu_w / 2 + 10, 0, 0)
+                bar:SetTint(1.0, 0.86, 0.32, 1)
+                bar:SetClickable(false)
+            end
+
+            local txt = item_btn:AddChild(Text(BODYTEXTFONT, 14, opt.label))
             txt:SetHAlign(ANCHOR_LEFT)
-            txt:SetRegionSize(menu_w - 18, opt_h - 4)
-            txt:SetPosition(4, 0, 0)
+            txt:SetRegionSize(menu_w - 28, opt_h - 4)
+            txt:SetPosition(6, 0, 0)
             if selected then
                 txt:SetColour(1.0, 0.90, 0.56, 1)
             else
