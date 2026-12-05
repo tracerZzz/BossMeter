@@ -250,5 +250,5 @@ return function(T)
     -- Active DPS must still be computed at 1-second resolution: s=1, s=3 (+2=3s), s=9 (gap=6 > 5 -> +1=4s) => 600 / 4 = 150
     T.assert_eq(ds.metrics["damage_total"].active_seconds["p1"], 4,
         "active_seconds preserves 1s resolution before downsampling")
-    sert_eq(ds.metrics["damage_total"].active_dps["p1"], 150, "active_dps preserves 1s resolution = 150")
+    T.assert_eq(ds.metrics["damage_total"].active_dps["p1"], 150, "active_dps preserves 1s resolution = 150")
 end
