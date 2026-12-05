@@ -96,7 +96,11 @@ jobs:
           fi
 
           mkdir -p dist/steam/config
-          printf '%s' "${STEAM_CONFIG_VDF}" | base64 -d > dist/steam/config/config.vdf
+          printf '%s' "${STEAM_CONFIG_VDF}" | tr -d '\r\n ' | base64 -d > dist/steam/config/config.vdf
+          if ! grep -q "ConnectCache" dist/steam/config/config.vdf; then
+            echo "ERROR: STEAM_CONFIG_VDF does not contain ConnectCache login token. Regenerate config.vdf in an isolated HOME." >&2
+            exit 1
+          fi
 
           python3 - "${STEAM_WORKSHOP_ID}" "${RELEASE_TAG}" <<'PY'
           import sys
@@ -118,7 +122,9 @@ jobs:
 
           docker run --rm \
             -v "${GITHUB_WORKSPACE}:/workspace" \
-            -v "${GITHUB_WORKSPACE}/dist/steam/config:/root/.local/share/Steam/config" \
+            -v "${GITHUB_WORKSPACE}/dist/steam/config/config.vdf:/root/.local/share/Steam/config/config.vdf" \
+            -v "${GITHUB_WORKSPACE}/dist/steam/config/config.vdf:/root/.steam/steam/config/config.vdf" \
+            -v "${GITHUB_WORKSPACE}/dist/steam/config/config.vdf:/root/Steam/config/config.vdf" \
             steamcmd/steamcmd:ubuntu-22 \
             +login "${STEAM_USERNAME}" \
             +workshop_build_item /workspace/dist/steam/workshop.vdf \
