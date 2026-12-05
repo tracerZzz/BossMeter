@@ -121,6 +121,7 @@ jobs:
           PY
 
           docker run --rm \
+            --security-opt seccomp=unconfined \
             -v "${GITHUB_WORKSPACE}:/workspace" \
             -v "${GITHUB_WORKSPACE}/dist/steam/config/config.vdf:/root/.local/share/Steam/config/config.vdf" \
             -v "${GITHUB_WORKSPACE}/dist/steam/config/config.vdf:/root/.steam/steam/config/config.vdf" \
