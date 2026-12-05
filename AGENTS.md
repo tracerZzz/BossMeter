@@ -5,8 +5,9 @@
 ## 1. 文档维护约定 (`docs/`)
 
 - `docs/` 目录仅用于沉淀**面向项目本身的持久设计、规范与当前生效状态**，不按 AI 会话堆砌一次性的 `plan` 或 `walkthrough` 文件。
-- `docs/` 当前维护 4 份核心文档：`docs/architecture.md`（总体架构）、`docs/session_boundaries.md`（统计边界规范）、`docs/api.md`（外部扩展 API）、`docs/CHANGELOG.md`（变更与验证记录）。
+- `docs/` 当前维护 4 份核心文档：`docs/architecture.md`（总体架构）、`docs/session_boundaries.md`（统计边界规范）、`docs/api.md`（外部扩展 API）、`docs/CHANGELOG.md`（开源变更记录）。
 - 每次代码变更若涉及架构、公共 API、配置项或统计边界的调整，应同步更新 `docs/` 下对应的现有文档，保持文档与代码现状一致。
+- **开源仓库卫生**：所有文档与代码中严禁包含个人或本地环境信息（如私人主机别名、测试服名称、本地绝对路径或私密部署脚本细节），严格按开源项目标准编写文档与变更记录（`CHANGELOG.md` 遵循 Keep a Changelog 规范）。
 
 ## 2. 核心统计边界约束
 
@@ -21,23 +22,23 @@
 
 - 任何核心逻辑或采集/同步逻辑改动后，必须运行纯 Lua 单元测试并确保全部通过：
   ```bash
-  /usr/local/bin/luajit tests/run_tests.lua
+  luajit tests/run_tests.lua
   ```
 - 若新增/修改了边界规则或核心流程，需在 `tests/` 中补充对应单元测试。
 
-## 5. 减少重复开销的工作约定
+## 4. 减少重复开销的工作约定
 
 - 官方源码（`../dst_scripts/scripts/`）中查到的、会被反复用到的 UI 接口结论（如 `widgets/redux/templates.lua`、`scrollablelist` 的用法），应沉淀到 `docs/` 对应文档，避免后续会话重复通读几千行源码。
 - `docs/CHANGELOG.md` 在一个功能做完后一次性更新，不要每个小改动都编辑一次。
 - 一个独立功能 commit 后，建议新开会话继续，避免上下文累积过大。
 
-## 4. 本地开发环境与 DST 官方源码查阅约定
+## 5. 本地开发环境与 DST 官方源码查阅约定
 
 - **推荐本地工具链**：本机安装 `luajit`（运行 `tests/run_tests.lua` 单测），IDE（Antigravity IDE / VS Code / Cursor）安装扩展 `sumneko.lua`（已在 `.vscode/extensions.json` 中声明推荐，自动读取根目录 `.luarc.json`）。
 - **DST 官方源码参考**：如需核对《饥荒联机版》原生组件（`components/`）、Boss（`prefabs/`）、UI（`widgets/`、`screens/`）或事件签名，优先查阅与本仓库同级的 `../dst_scripts/scripts/`（已在 `.luarc.json` 中配置为 `workspace.library`，不纳入 Git 仓库）。
 - 若新设备尚未准备该目录，可从本机 Steam 客户端的 `Don't Starve Together/.../data/databundles/scripts.zip` 解压至 `../dst_scripts/`。
 
-## 5. UI 视觉与原生交互动画约定 (`scripts/bossmeter/ui/`)
+## 6. UI 视觉与原生交互动画约定 (`scripts/bossmeter/ui/`)
 
 - **按钮交互对齐游戏原生效果**：界面中所有按钮、页签（Tab）、翻页控件与可交互元素的正常态、悬停态（Hover）、按下态（Down）、选中态（Selected）、禁用态（Disabled）、缩放/点击位移及交互音效，须统一对齐《饥荒联机版》原生 UI 控件实现（参考 `../dst_scripts/scripts/widgets/redux/templates.lua` 与 `widgets/imagebutton.lua`），避免低对比度纯色块或无反馈的静态按钮。
   - **操作按钮**：优先使用 `TEMPLATES.StandardButton`（`button_carny_long` / `button_carny_square` 原生四态贴图）。对 `ForceImageSize` 按钮设置悬停缩放时，**严禁在 `ForceImageSize` 之后调用 `SetNormalScale()` / `SetFocusScale()`**（该方法会直接把 `self.image` 重设为原始 1.0 贴图尺寸导致巨图爆炸），应直接赋值 `btn.ignore_standard_scaling = true`、`btn.scale_on_focus = false`、`btn.normal_scale = {1,1,1}`、`btn.focus_scale = {1.06,1.06,1}` 后再调用 `ForceImageSize(w, h)`；同时确保禁用态文字在深色禁用贴图上保持清晰对比度。
