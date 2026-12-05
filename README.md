@@ -2,7 +2,7 @@
 
 **BossMeter** is a lightweight, DST-native Boss fight analytics and post-combat review mod for **Don't Starve Together**.
 
-[中文说明](#中文说明) | [English](#english)
+[中文说明](#中文说明) | [English](#english) | [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3851224510)
 
 ---
 
