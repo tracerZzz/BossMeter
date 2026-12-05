@@ -1,0 +1,125 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag=${TAG}, version=${VERSION}"
+
+      - name: Verify modinfo.lua version matches tag
+        run: |
+          MOD_VER=$(python3 -c '
+          import re
+          txt = open("modinfo.lua", encoding="utf-8").read()
+          m = re.search(r"version\s*=\s*\"([^\"]+)\"", txt)
+          print(m.group(1) if m else "")
+          ')
+          if [[ "${MOD_VER}" != "${{ steps.meta.outputs.version }}" ]]; then
+            echo "ERROR: modinfo.lua version (${MOD_VER}) does not match tag version (${{ steps.meta.outputs.version }})" >&2
+            exit 1
+          fi
+          echo "Verified modinfo.lua version=${MOD_VER}"
+
+      - name: Install LuaJIT & run tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luajit
+          find modinfo.lua modmain.lua scripts tests -name "*.lua" -exec luajit -bl {} \; > /dev/null
+          luajit tests/run_tests.lua
+
+      - name: Build clean release package & zip
+        run: |
+          bash tools/package_release.sh
+          mkdir -p dist/release
+          (cd dist && zip -rq "release/BossMeter-${{ steps.meta.outputs.tag }}.zip" BossMeter)
+          ls -lh "dist/release/BossMeter-${{ steps.meta.outputs.tag }}.zip"
+
+      - name: Extract changelog section
+        run: |
+          python3 - "${{ steps.meta.outputs.version }}" <<'PY'
+          import re, sys
+          ver = sys.argv[1]
+          txt = open("docs/CHANGELOG.md", encoding="utf-8").read()
+          pat = re.compile(r"^## \[" + re.escape(ver) + r"\][^\n]*\n(.*?)(?=^---|\n## \[|\Z)", re.M | re.S)
+          m = pat.search(txt)
+          notes = m.group(1).strip() if m else f"Release v{ver}"
+          with open("dist/release/RELEASE_NOTES.md", "w", encoding="utf-8") as f:
+              f.write(notes + "\n")
+          print(notes)
+          PY
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: BossMeter ${{ steps.meta.outputs.tag }}
+          body_path: dist/release/RELEASE_NOTES.md
+          files: dist/release/BossMeter-${{ steps.meta.outputs.tag }}.zip
+          fail_on_unmatched_files: true
+
+      - name: Publish to Steam Workshop
+        env:
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
+          STEAM_WORKSHOP_ID: ${{ secrets.STEAM_WORKSHOP_ID }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if [[ -z "${STEAM_USERNAME}" || -z "${STEAM_CONFIG_VDF}" || -z "${STEAM_WORKSHOP_ID}" ]]; then
+            echo "Skipping Steam Workshop upload: set STEAM_USERNAME, STEAM_CONFIG_VDF, and STEAM_WORKSHOP_ID secrets to enable automatic Workshop publishing."
+            exit 0
+          fi
+
+          mkdir -p dist/steam/config
+          printf '%s' "${STEAM_CONFIG_VDF}" | base64 -d > dist/steam/config/config.vdf
+
+          python3 - "${STEAM_WORKSHOP_ID}" "${RELEASE_TAG}" <<'PY'
+          import sys
+          wid, tag = sys.argv[1], sys.argv[2]
+          notes = open("dist/release/RELEASE_NOTES.md", encoding="utf-8").read().strip()
+          changenote = notes.replace("\\", "\\\\").replace('"', "'")
+          vdf = (
+              '"workshopitem"\n'
+              '{\n'
+              '    "appid" "322330"\n'
+              f'    "publishedfileid" "{wid}"\n'
+              '    "contentfolder" "/workspace/dist/BossMeter"\n'
+              f'    "changenote" "BossMeter {tag}\\n\\n{changenote}"\n'
+              '}\n'
+          )
+          with open("dist/steam/workshop.vdf", "w", encoding="utf-8") as f:
+              f.write(vdf)
+          PY
+
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/workspace" \
+            -v "${GITHUB_WORKSPACE}/dist/steam/config:/root/.local/share/Steam/config" \
+            steamcmd/steamcmd:ubuntu-22 \
+            +login "${STEAM_USERNAME}" \
+            +workshop_build_item /workspace/dist/steam/workshop.vdf \
+            +quit

@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install LuaJIT
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y luajit
+
+      - name: LuaJIT bytecode syntax check
+        run: |
+          find modinfo.lua modmain.lua scripts tests -name "*.lua" -exec luajit -bl {} \; > /dev/null
+          echo "All Lua files passed syntax check."
+
+      - name: Run unit tests
+        run: luajit tests/run_tests.lua
+
+      - name: Verify clean release package
+        run: |
+          bash tools/package_release.sh
+          for f in modinfo.lua modmain.lua modicon.xml modicon.tex LICENSE; do
+            test -f "dist/BossMeter/${f}" || { echo "Missing required release file: ${f}"; exit 1; }
+          done
+          echo "Release package verified."
