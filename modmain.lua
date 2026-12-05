@@ -107,7 +107,7 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
         if not client_prefs:Get("chat_notices") or type(msg) ~= "string" or msg == "" then
             return
         end
-        local chat = rawget(GLOBAL, "ChatHistory")
+        local chat = GLOBAL.rawget(GLOBAL, "ChatHistory")
         if chat and chat.OnSystemMessage then
             chat:OnSystemMessage(msg)
         end
