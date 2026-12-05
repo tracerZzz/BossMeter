@@ -240,4 +240,27 @@ function Attribution.ResolveRelevantBoss(player, collector, preferred_boss_id, m
     return best_id
 end
 
+local TRACKED_COMBAT_BUFFS = {
+    "buff_attack",           -- Warly Chili Flakes (+20% attack)
+    "buff_playerabsorption", -- Warly Garlic Powder (-33% damage taken)
+    "buff_electricattack",   -- Warly Volt Goat Chaud-Froid (electric attacks)
+}
+
+--- Detect and record active Warly combat food buffs on a player during a Boss fight.
+function Attribution.RecordActiveCombatBuffs(player, boss_id, collector)
+    if not (player and boss_id and collector and collector.RecordPlayerBuff) then
+        return
+    end
+    local debuffable = player.components and player.components.debuffable
+    if not (debuffable and debuffable.HasDebuff) then
+        return
+    end
+    local pid = select(1, Attribution.GetPlayerInfo(player))
+    for _, buff_id in ipairs(TRACKED_COMBAT_BUFFS) do
+        if debuffable:HasDebuff(buff_id) then
+            collector:RecordPlayerBuff(boss_id, pid, buff_id)
+        end
+    end
+end
+
 return Attribution

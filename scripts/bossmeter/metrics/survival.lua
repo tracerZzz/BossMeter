@@ -57,17 +57,35 @@ function SurvivalCollector.AttachPlayer(player, collector)
         if not data then
             return
         end
-        local dmg = (data.damageresolved ~= nil) and data.damageresolved or data.damage
-        if type(dmg) ~= "number" or dmg <= 0 then
-            return
-        end
         local attacker_id = data.attacker and data.attacker.GUID
         local boss_id = Attribution.ResolveRelevantBoss(inst, collector, attacker_id)
         if not boss_id then
             return
         end
+        local now = GetTime()
         local is_direct_boss = (attacker_id ~= nil and attacker_id == boss_id)
         local pid, pname, pprefab = Attribution.GetPlayerInfo(inst)
+        Attribution.RecordActiveCombatBuffs(inst, boss_id, collector)
+
+        -- Mounted damage redirected to beefalo/mount: record as mount mitigation (player HP unchanged)
+        if data.redirected ~= nil then
+            local redirected_dmg = data.original_damage or data.damage or 0
+            if type(redirected_dmg) == "number" and redirected_dmg > 0 then
+                local mount_name = Attribution.GetSourceName(data.redirected, "坐骑吸收")
+                local mount_icon = Attribution.ExtractIconMeta(data.redirected)
+                collector:Record("mitigation", boss_id, pid, pname, redirected_dmg, mount_name, now, pprefab, {
+                    touch_activity = is_direct_boss,
+                    combat_interaction = is_direct_boss,
+                    source_icon = mount_icon,
+                })
+            end
+            return
+        end
+
+        local dmg = (data.damageresolved ~= nil) and data.damageresolved or data.damage
+        if type(dmg) ~= "number" or dmg <= 0 then
+            return
+        end
         local src, icon_meta
         if not data.attacker and data.stimuli == "darkness" then
             src = Attribution.GetSourceName("darkness", "黑暗")
@@ -78,7 +96,7 @@ function SurvivalCollector.AttachPlayer(player, collector)
         else
             src, icon_meta = Attribution.ResolveAttackSource(data.attacker, "Boss攻击", data, is_direct_boss)
         end
-        collector:Record("damage_taken", boss_id, pid, pname, dmg, src, GetTime(), pprefab, {
+        collector:Record("damage_taken", boss_id, pid, pname, dmg, src, now, pprefab, {
             touch_activity = is_direct_boss,
             combat_interaction = is_direct_boss,
             source_icon = icon_meta,

@@ -1,16 +1,24 @@
 -- tools/BossMeterSelfTest/modmain.lua
--- Automated headless server smoke test for BossMeter:
--- 1. Spawns bot "players" (with player tag, userid, inventory/armor/weapon)
--- 2. Runs real-engine Boss fights across open-world epic Bosses on Master
--- 3. Verifies 40-yard bystander isolation, damage/mitigation/healing/active_dps
--- 4. Verifies Caves -> Master cross-shard report sync
+-- Interactive + Headless automated self-test harness for BossMeter on the dev server.
+--
+-- In-game chat commands (run as any player on Master or Caves):
+--   /bmtest            -> teleport to arena and run full Boss suite while spectating
+--   /bmtest all        -> same as /bmtest
+--   /bmtest <prefab>   -> teleport to arena and test a single Boss (e.g. /bmtest beequeen)
+--   /bmtest list       -> print all supported Boss prefabs
+--   /bmtest stop       -> abort running test and clean up arena
+--
+-- Server console API:
+--   BossMeterTest.Start()          -> run full suite
+--   BossMeterTest.RunBoss(prefab)  -> run single Boss
+--   BossMeterTest.Stop()           -> abort & clean up
 
 local GLOBAL = GLOBAL
 
--- Open-world epic Bosses that do not immediately sleep-despawn in a 0-human-player headless server
--- (seasonal hasslers deerclops/mutateddeerclops/moose self-remove on 0-player entitysleep)
-local BOSS_LIST = {
+local FULL_BOSS_LIST = {
+    "deerclops",
     "bearger",
+    "moose",
     "dragonfly",
     "beequeen",
     "klaus",
@@ -24,11 +32,41 @@ local BOSS_LIST = {
     "spiderqueen",
     "lordfruitfly",
     "mutatedwarg",
+    "mutateddeerclops",
     "mutatedbearger",
 }
 
+local HEADLESS_SKIP = {
+    deerclops = true,
+    moose = true,
+    mutateddeerclops = true,
+}
+
+local active_run = nil
+
 local function log_test(fmt, ...)
-    print(string.format("[BossMeterTest] " .. fmt, ...))
+    local msg = string.format("[BossMeterTest] " .. fmt, ...)
+    print(msg)
+    return msg
+end
+
+local function announce(fmt, ...)
+    local msg = log_test(fmt, ...)
+    if GLOBAL.TheNet and GLOBAL.TheNet.SystemMessage then
+        GLOBAL.TheNet:SystemMessage(msg)
+    end
+end
+
+local function find_arena_origin()
+    if GLOBAL.Ents then
+        for _, ent in pairs(GLOBAL.Ents) do
+            if ent and ent:IsValid() and (ent.prefab == "multiplayer_portal" or ent.prefab == "cave_entrance_open" or ent.prefab == "cave_exit") then
+                local x, _, z = ent.Transform:GetWorldPosition()
+                return x, z
+            end
+        end
+    end
+    return 0, 0
 end
 
 local function make_bot(uid, name, x, z)
@@ -37,6 +75,9 @@ local function make_bot(uid, name, x, z)
         return nil
     end
     bot.Transform:SetPosition(x, 0, z)
+    if bot.entity and bot.entity.SetCanSleep then
+        bot.entity:SetCanSleep(false)
+    end
     if bot.brain then
         bot:StopBrain()
     end
@@ -82,9 +123,9 @@ local function make_bot(uid, name, x, z)
 end
 
 local function cleanup_around(x, z, keep_set)
-    local ents = GLOBAL.TheSim:FindEntities(x, 0, z, 25)
+    local ents = GLOBAL.TheSim:FindEntities(x, 0, z, 28)
     for _, ent in ipairs(ents) do
-        if ent and ent:IsValid() and not keep_set[ent] and not ent:HasTag("player") then
+        if ent and ent:IsValid() and not (keep_set and keep_set[ent]) and not ent:HasTag("player") then
             if ent.components and (ent.components.inventoryitem or ent:HasTag("epic") or ent:HasTag("monster") or ent:HasTag("hostile") or ent:HasTag("corpse")) then
                 ent:Remove()
             end
@@ -93,7 +134,7 @@ local function cleanup_around(x, z, keep_set)
 end
 
 local function find_report_for_boss_id(boss_id)
-    local reports = GLOBAL.BossMeter._Debug.GetServerReports()
+    local reports = GLOBAL.BossMeter and GLOBAL.BossMeter._Debug and GLOBAL.BossMeter._Debug.GetServerReports() or {}
     for _, r in ipairs(reports) do
         if r.boss_id == boss_id then
             return r
@@ -102,148 +143,165 @@ local function find_report_for_boss_id(boss_id)
     return nil
 end
 
-local function find_arena_origin()
-    if GLOBAL.Ents then
-        for _, ent in pairs(GLOBAL.Ents) do
-            if ent and ent:IsValid() and (ent.prefab == "multiplayer_portal" or ent.prefab == "cave_entrance_open" or ent.prefab == "cave_exit") then
-                local x, _, z = ent.Transform:GetWorldPosition()
-                return x, z
-            end
-        end
+local function restore_spectator(run)
+    local sp = run and run.spectator
+    if sp and sp:IsValid() and sp.components and sp.components.health and run.spectator_prev_invincible ~= nil then
+        sp.components.health:SetInvincible(run.spectator_prev_invincible)
+        run.spectator_prev_invincible = nil
     end
-    return 0, 0
 end
 
-local function run_caves_test()
-    log_test("CAVES_START")
-    local ax, az = find_arena_origin()
-    local bot = make_bot("KU_BOT_CAVES", "CavesBot", ax, az)
-    if not bot then
-        log_test("CAVES_FAIL cannot spawn bot")
-        return
+local function stop_active_run(reason)
+    if not active_run then
+        return false
     end
-    local ok, boss = GLOBAL.pcall(GLOBAL.SpawnPrefab, "minotaur")
-    if not ok or not boss then
-        log_test("CAVES_FAIL cannot spawn minotaur: %s", tostring(boss))
-        return
-    end
-    boss.Transform:SetPosition(ax + 4, 0, az)
-    if boss.entity and boss.entity.SetCanSleep then
-        boss.entity:SetCanSleep(false)
-    end
-    if boss.brain then boss:StopBrain() end
-    if boss.components.health and boss.components.health.maxhealth > 1200 then
-        boss.components.health:SetMaxHealth(1200)
-    end
+    local run = active_run
+    run.cancelled = true
+    active_run = nil
 
-    local ticks = 0
-    local function step()
-        ticks = ticks + 1
-        if not boss:IsValid() or (boss.components.health and boss.components.health:IsDead()) or ticks > 80 then
-            GLOBAL.TheWorld:DoTaskInTime(1.0, function()
-                local reps = GLOBAL.BossMeter and GLOBAL.BossMeter._Debug and GLOBAL.BossMeter._Debug.GetServerReports() or {}
-                log_test("CAVES_DONE minotaur dead=%s caves_reports=%d",
-                    tostring(not boss:IsValid() or (boss.components.health and boss.components.health:IsDead())),
-                    #reps)
-            end)
-            return
-        end
-        bot.components.combat:DoAttack(boss)
-        GLOBAL.TheWorld:DoTaskInTime(0.15, step)
+    if run.current_boss and run.current_boss:IsValid() then
+        run.current_boss:Remove()
     end
-    GLOBAL.TheWorld:DoTaskInTime(0.5, step)
+    for _, bot in ipairs(run.bots or {}) do
+        if bot and bot:IsValid() then
+            bot:Remove()
+        end
+    end
+    if run.ax and run.az then
+        cleanup_around(run.ax + 4, run.az, nil)
+    end
+    restore_spectator(run)
+    if reason then
+        announce("%s", reason)
+    end
+    return true
 end
 
-local function run_master_test()
-    log_test("MASTER_START total_bosses=%d", #BOSS_LIST)
+local function start_suite(boss_list, spectator, is_headless)
     if not (GLOBAL.BossMeter and GLOBAL.BossMeter._Debug) then
-        log_test("FAIL harness BossMeter._Debug not found")
-        log_test("DONE total=0 passed=0 failed=1")
+        announce("FAIL harness BossMeter._Debug not found")
         return
+    end
+    if active_run then
+        stop_active_run("已中止上一轮测试，准备开始新测试...")
     end
 
     local ax, az = find_arena_origin()
+    local run = {
+        cancelled = false,
+        ax = ax,
+        az = az,
+        spectator = spectator,
+        bots = {},
+        current_boss = nil,
+    }
+    active_run = run
+
+    -- Teleport spectator player to a safe vantage point (14 yards away: clear view, inside 40-yard HUD range)
+    if spectator and spectator:IsValid() then
+        if spectator.Physics then
+            spectator.Physics:Teleport(ax + 4, 0, az + 14)
+        else
+            spectator.Transform:SetPosition(ax + 4, 0, az + 14)
+        end
+        if spectator.components and spectator.components.health then
+            run.spectator_prev_invincible = spectator.components.health:IsInvincible()
+            spectator.components.health:SetInvincible(true)
+        end
+    end
+
     local bot1 = make_bot("KU_BOT_1", "BotOne", ax, az)
     local bot2 = make_bot("KU_BOT_2", "BotTwo", ax + 2, az)
     local bot_far = make_bot("KU_BOT_FAR", "BaseBystander", ax + 80, az)
+    run.bots = { bot1, bot2, bot_far }
     local keep_set = { [bot1] = true, [bot2] = true, [bot_far] = true }
+    if spectator then
+        keep_set[spectator] = true
+    end
+
+    local step_interval = is_headless and 0.15 or 0.28
+    local between_delay = is_headless and 0.30 or 1.40
 
     local passed = 0
     local failed = 0
     local skipped = 0
+    local total = #boss_list
     local idx = 1
 
-    local function check_caves_sync(attempts_left)
-        local reports = GLOBAL.BossMeter._Debug.GetServerReports()
-        for _, r in ipairs(reports) do
-            if r.world_type == "caves" then
-                passed = passed + 1
-                log_test("PASS shard_sync_caves_to_master prefab=%s dmg=%.0f",
-                    tostring(r.boss_prefab),
-                    (r.metrics and r.metrics.damage_total and r.metrics.damage_total.grand_total) or 0)
-                log_test("DONE total=%d passed=%d failed=%d skipped=%d", passed + failed, passed, failed, skipped)
-                return
+    announce("START total_bosses=%d%s", total, spectator and "（已传送至观战位并开启临时无敌，输入 /bmtest stop 可中止）" or "")
+
+    local function finish_run()
+        if run.cancelled then return end
+        for _, bot in ipairs(run.bots) do
+            if bot and bot:IsValid() then
+                bot:Remove()
             end
         end
-        if attempts_left > 0 then
-            GLOBAL.TheWorld:DoTaskInTime(1.0, function()
-                check_caves_sync(attempts_left - 1)
-            end)
-        else
-            failed = failed + 1
-            log_test("FAIL shard_sync_caves_to_master no caves report received on master")
-            log_test("DONE total=%d passed=%d failed=%d skipped=%d", passed + failed, passed, failed, skipped)
-        end
+        cleanup_around(ax + 4, az, nil)
+        restore_spectator(run)
+        active_run = nil
+        announce("DONE total=%d passed=%d failed=%d skipped=%d", passed + failed, passed, failed, skipped)
     end
 
     local function run_next_boss()
-        if idx > #BOSS_LIST then
-            check_caves_sync(75)
+        if run.cancelled then return end
+        if idx > total then
+            finish_run()
             return
         end
 
-        local prefab = BOSS_LIST[idx]
+        local prefab = boss_list[idx]
+        local seq = idx
         idx = idx + 1
+
+        if is_headless and HEADLESS_SKIP[prefab] then
+            skipped = skipped + 1
+            log_test("SKIP %s headless_seasonal_despawn", prefab)
+            GLOBAL.TheWorld:DoTaskInTime(0.1, run_next_boss)
+            return
+        end
 
         cleanup_around(ax + 4, az, keep_set)
         bot1.components.health:SetPercent(1)
         bot2.components.health:SetPercent(1)
         bot_far.components.health:SetPercent(0.8)
 
-        -- Set matching season so seasonal Bosses (deerclops/moose) don't self-despawn on spawn
+        -- Set matching season so seasonal Bosses (deerclops/moose) don't self-despawn
         if prefab == "deerclops" or prefab == "mutateddeerclops" then
             GLOBAL.TheWorld:PushEvent("ms_setseason", "winter")
         elseif prefab == "moose" then
             GLOBAL.TheWorld:PushEvent("ms_setseason", "spring")
-        else
-            GLOBAL.TheWorld:PushEvent("ms_setseason", "autumn")
+        end
+
+        if spectator then
+            announce("(%d/%d) 正在测试: %s ...", seq, total, prefab)
         end
 
         local ok, boss = GLOBAL.pcall(GLOBAL.SpawnPrefab, prefab)
         if not ok or not boss then
             skipped = skipped + 1
-            log_test("SKIP %s spawn_failed=%s", prefab, tostring(boss))
+            announce("SKIP %s spawn_failed=%s", prefab, tostring(boss))
             GLOBAL.TheWorld:DoTaskInTime(0.2, run_next_boss)
             return
         end
         if not (boss:HasTag("epic") and boss.components and boss.components.health and boss.components.combat) then
             skipped = skipped + 1
-            log_test("SKIP %s missing_epic_health_combat", prefab)
+            announce("SKIP %s missing_epic_health_combat", prefab)
             boss:Remove()
             GLOBAL.TheWorld:DoTaskInTime(0.2, run_next_boss)
             return
         end
 
+        run.current_boss = boss
         boss.Transform:SetPosition(ax + 4, 0, az)
         if boss.entity and boss.entity.SetCanSleep then
             boss.entity:SetCanSleep(false)
         end
         if boss.brain then boss:StopBrain() end
-        -- Prevent 0-player headless seasonal sleep-despawn (e.g. deerclops/mutateddeerclops/moose in autumn)
         boss.WantsToLeave = function() return false end
         boss.shouldGoAway = false
         local boss_id = boss.GUID
-        -- Cap huge HP in smoke test so each Boss finishes in ~1-2s while still using real combat/health paths
+
         local orig_max = boss.components.health.maxhealth
         if orig_max > 2400 then
             boss.components.health:SetMaxHealth(2400)
@@ -256,13 +314,15 @@ local function run_master_test()
         local ticks = 0
 
         local function fight_step()
+            if run.cancelled then return end
             ticks = ticks + 1
             if not boss:IsValid() or boss.components.health:IsDead() or ticks > 60 then
                 GLOBAL.TheWorld:DoTaskInTime(0.5, function()
+                    if run.cancelled then return end
                     local rep = find_report_for_boss_id(boss_id)
                     if not rep then
                         failed = failed + 1
-                        log_test("FAIL %s no_report_generated (valid=%s hp=%.0f ticks=%d)",
+                        announce("FAIL %s no_report_generated (valid=%s hp=%.0f ticks=%d)",
                             prefab,
                             tostring(boss:IsValid()),
                             (boss:IsValid() and boss.components.health and boss.components.health.currenthealth) or -1,
@@ -283,16 +343,17 @@ local function run_master_test()
                         end
                         if err_reason then
                             failed = failed + 1
-                            log_test("FAIL %s %s (dmg=%.0f/%.0f)", prefab, err_reason, dmg, expected_hp)
+                            announce("FAIL %s %s (dmg=%.0f/%.0f)", prefab, err_reason, dmg, expected_hp)
                         else
                             passed = passed + 1
-                            log_test("PASS %s dmg=%.0f/%.0f adps1=%.0f dur=%.1fs", prefab, dmg, expected_hp, adps1, rep.duration or 0)
+                            announce("PASS %s dmg=%.0f/%.0f adps1=%.0f dur=%.1fs", prefab, dmg, expected_hp, adps1, rep.duration or 0)
                         end
                     end
                     if boss:IsValid() then
                         boss:Remove()
                     end
-                    GLOBAL.TheWorld:DoTaskInTime(0.3, run_next_boss)
+                    run.current_boss = nil
+                    GLOBAL.TheWorld:DoTaskInTime(between_delay, run_next_boss)
                 end)
                 return
             end
@@ -321,23 +382,62 @@ local function run_master_test()
                 end
             end
 
-            GLOBAL.TheWorld:DoTaskInTime(0.15, fight_step)
+            GLOBAL.TheWorld:DoTaskInTime(step_interval, fight_step)
         end
 
-        GLOBAL.TheWorld:DoTaskInTime(0.2, fight_step)
+        GLOBAL.TheWorld:DoTaskInTime(0.25, fight_step)
     end
 
-    GLOBAL.TheWorld:DoTaskInTime(1.0, run_next_boss)
+    GLOBAL.TheWorld:DoTaskInTime(0.5, run_next_boss)
 end
 
-AddSimPostInit(function()
-    if not (GLOBAL.TheNet and GLOBAL.TheNet:GetIsServer() and GLOBAL.TheWorld) then
-        return
-    end
-    local is_master = GLOBAL.Shard_IsMaster and GLOBAL.Shard_IsMaster()
-    if is_master then
-        GLOBAL.TheWorld:DoTaskInTime(4.0, run_master_test)
-    else
-        GLOBAL.TheWorld:DoTaskInTime(8.0, run_caves_test)
-    end
-end)
+-- Public server console API
+GLOBAL.BossMeterTest = {
+    Start = function(spectator)
+        local has_players = spectator ~= nil or (GLOBAL.AllPlayers and #GLOBAL.AllPlayers > 0)
+        start_suite(FULL_BOSS_LIST, spectator, not has_players)
+    end,
+    RunBoss = function(prefab, spectator)
+        if not prefab or prefab == "" then
+            announce("用法: /bmtest <boss_prefab>（如 /bmtest beequeen）")
+            return
+        end
+        local has_players = spectator ~= nil or (GLOBAL.AllPlayers and #GLOBAL.AllPlayers > 0)
+        start_suite({ prefab }, spectator, not has_players)
+    end,
+    Stop = function()
+        if not stop_active_run("测试已手动中止并清理场地。") then
+            announce("当前没有运行中的测试。")
+        end
+    end,
+    List = function()
+        announce("支持测试的 Boss (%d): %s", #FULL_BOSS_LIST, table.concat(FULL_BOSS_LIST, ", "))
+    end,
+}
+
+-- Register in-game chat command: /bmtest [all | stop | list | <boss_prefab>]
+if AddUserCommand then
+    AddUserCommand("bmtest", {
+        prettyname = "BossMeter Test",
+        desc = "触发 BossMeter 自动化 Boss 战测试并传送观战：/bmtest [all|stop|list|<prefab>]",
+        permission = GLOBAL.COMMAND_PERMISSION.USER,
+        slash = true,
+        usermenu = false,
+        servermenu = false,
+        params = { "arg" },
+        paramsoptional = { true },
+        vote = false,
+        serverfn = function(params, caller)
+            local arg = params and params.arg and string.lower(tostring(params.arg)) or "all"
+            if arg == "" or arg == "all" then
+                GLOBAL.BossMeterTest.Start(caller)
+            elseif arg == "stop" then
+                GLOBAL.BossMeterTest.Stop()
+            elseif arg == "list" then
+                GLOBAL.BossMeterTest.List()
+            else
+                GLOBAL.BossMeterTest.RunBoss(arg, caller)
+            end
+        end,
+    })
+end

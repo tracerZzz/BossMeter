@@ -30,6 +30,12 @@ local OUTCOME_STYLE = {
     despawn = { label = "消失", color = { 0.68, 0.76, 0.86, 1 } },
 }
 
+local COMBAT_BUFF_ORDER = {
+    { id = "buff_attack",           prefab = "spice_chili",   hover = "生效增益：辣椒粉（攻击 +20%）" },
+    { id = "buff_playerabsorption", prefab = "spice_garlic",  hover = "生效增益：蒜粉（承伤 -33%）" },
+    { id = "buff_electricattack",   prefab = "voltgoatjelly", hover = "生效增益：伏特羊肉冻（攻击带电）" },
+}
+
 local PLAYER_COLOURS = {
     { 0.92, 0.40, 0.34, 1 },
     { 0.36, 0.70, 0.96, 1 },
@@ -1409,9 +1415,18 @@ function ReviewPanel:RefreshOverview(report)
         badge:SetScale(0.38)
         badge:SetPosition(-376, 0, 0)
 
-        -- Player name + Highlight award icon badges stacked cleanly beside portrait
-        local has_awards = #player_awards > 0
-        local name_y = has_awards and 9 or 0
+        -- Player name + Highlight award & active Warly food buff icon badges stacked cleanly beside portrait
+        local active_buffs = {}
+        local pbuff_map = report.player_buffs and report.player_buffs[p.pid]
+        if pbuff_map then
+            for _, bspec in ipairs(COMBAT_BUFF_ORDER) do
+                if pbuff_map[bspec.id] then
+                    table.insert(active_buffs, bspec)
+                end
+            end
+        end
+        local has_badges = (#player_awards > 0) or (#active_buffs > 0)
+        local name_y = has_badges and 9 or 0
         local name_txt = row:AddChild(Text(BODYTEXTFONT, 17, tostring(p.name)))
         name_txt:SetHAlign(ANCHOR_LEFT)
         name_txt:SetRegionSize(148, 22)
@@ -1422,21 +1437,37 @@ function ReviewPanel:RefreshOverview(report)
             name_txt:SetColour(0.95, 0.93, 0.88, 1)
         end
 
-        if has_awards then
-            for a_idx, award in ipairs(player_awards) do
-                local ax = -341 + (a_idx - 1) * 24
-                local ay = -10
-                local abtn = row:AddChild(ImageButton("images/global.xml", "square.tex"))
-                configure_sized_button(abtn, 20, 20, 1.0)
-                abtn:SetPosition(ax, ay, 0)
-                abtn.clickoffset = Vector3(0, 0, 0)
-                abtn:SetImageNormalColour(0.16, 0.14, 0.10, 0.72)
-                abtn:SetImageFocusColour(0.34, 0.28, 0.16, 0.95)
-                abtn:SetHoverText(award.hover, { offset_y = 30 })
+        local badge_slot = 0
+        for _, award in ipairs(player_awards) do
+            badge_slot = badge_slot + 1
+            local ax = -341 + (badge_slot - 1) * 23
+            local ay = -10
+            local abtn = row:AddChild(ImageButton("images/global.xml", "square.tex"))
+            configure_sized_button(abtn, 20, 20, 1.0)
+            abtn:SetPosition(ax, ay, 0)
+            abtn.clickoffset = Vector3(0, 0, 0)
+            abtn:SetImageNormalColour(0.16, 0.14, 0.10, 0.72)
+            abtn:SetImageFocusColour(0.34, 0.28, 0.16, 0.95)
+            abtn:SetHoverText(award.hover, { offset_y = 30 })
 
-                local aic = abtn:AddChild(create_icon_image(award, 16))
-                aic:SetClickable(false)
-            end
+            local aic = abtn:AddChild(create_icon_image(award, 16))
+            aic:SetClickable(false)
+        end
+        for _, bspec in ipairs(active_buffs) do
+            if badge_slot >= 6 then break end
+            badge_slot = badge_slot + 1
+            local ax = -341 + (badge_slot - 1) * 23
+            local ay = -10
+            local bbtn = row:AddChild(ImageButton("images/global.xml", "square.tex"))
+            configure_sized_button(bbtn, 20, 20, 1.0)
+            bbtn:SetPosition(ax, ay, 0)
+            bbtn.clickoffset = Vector3(0, 0, 0)
+            bbtn:SetImageNormalColour(0.14, 0.18, 0.14, 0.78)
+            bbtn:SetImageFocusColour(0.26, 0.34, 0.22, 0.95)
+            bbtn:SetHoverText(bspec.hover, { offset_y = 30 })
+
+            local bic = bbtn:AddChild(NativeAssets.CreateSourceIcon(bspec.prefab, 16, { prefab = bspec.prefab }))
+            bic:SetClickable(false)
         end
 
         -- 7 per-cell hoverable metric cells (rich icon tooltip with weapon/armor/food/boss logos)

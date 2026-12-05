@@ -164,6 +164,7 @@ function SessionManager:StartSession(boss_id, boss_prefab, boss_name, start_time
         pause_gaps = {},
         combat_players = {}, -- [player_id] = last_combat_time
         players = {},       -- [player_id] = { id = player_id, name = player_name, prefab = ... }
+        player_buffs = {},  -- [player_id] = { [buff_id] = true }
         metrics = {},       -- [metric_id] = { totals = { [player_id] = num }, sources = { [player_id] = { [src] = num } }, buckets = { [sec_idx] = { [player_id] = num } } }
         source_icons = {},  -- [source_name] = { prefab = ..., atlas = ..., image = ..., tex = ... }
     }
@@ -182,6 +183,17 @@ end
 
 function SessionManager:GetActiveSessions()
     return self.active_sessions
+end
+
+function SessionManager:RecordPlayerBuff(boss_id, player_id, buff_id)
+    local session = self.active_sessions[boss_id]
+    if not session or not player_id or not buff_id then
+        return
+    end
+    local pid = tostring(player_id)
+    session.player_buffs = session.player_buffs or {}
+    session.player_buffs[pid] = session.player_buffs[pid] or {}
+    session.player_buffs[pid][tostring(buff_id)] = true
 end
 
 function SessionManager:TouchSession(boss_id, current_time, player_id)
@@ -339,6 +351,7 @@ function SessionManager:_FinalizeSession(session, end_time, outcome)
         pause_gaps = (session.pause_gaps and #session.pause_gaps > 0) and session.pause_gaps or nil,
         outcome = outcome or "victory",
         players = session.players,
+        player_buffs = (session.player_buffs and next(session.player_buffs) ~= nil) and session.player_buffs or nil,
         metrics = {},
         metric_defs = {},
         source_icons = session.source_icons,

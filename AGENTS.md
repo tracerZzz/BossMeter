@@ -24,7 +24,7 @@
   /usr/local/bin/luajit tests/run_tests.lua
   ```
 - 若新增/修改了边界规则或核心流程，需在 `tests/` 中补充对应单元测试。
-- 部署脚本 `~/dst/deploy_bossmeter.sh`（位于仓库外）已内置**本地单测并先于同步执行**，部署前**无需单独再跑一遍** `run_tests.lua`；仅调 UI 时用 `--local` 快速通道（单测 + 同步本机游戏目录，不推 `oci-dev`、不重启服务端）。
+- 部署脚本 `./tools/deploy.sh` 已内置**本地单测并先于同步执行**，部署前**无需单独再跑一遍** `run_tests.lua`；仅调 UI 时用 `./tools/deploy.sh --local` 快速通道（单测 + 同步本机游戏目录，不推 `oci-dev`、不重启服务端）。
 
 ## 5. 减少重复开销的工作约定
 

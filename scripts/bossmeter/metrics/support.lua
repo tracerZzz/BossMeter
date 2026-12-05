@@ -123,8 +123,8 @@ function SupportCollector.AttachPlayer(player, collector)
             return
         end
         local effective_heal = Attribution.CalcActualHealthDelta(inst, data)
-        -- Ignore non-healing and tiny passive regen ticks (< 1 HP)
-        if effective_heal < 1 then
+        -- Ignore non-healing and tiny passive regen ticks (< 1 HP, with float epsilon for exact +1 HP ticks like Wanda oldager)
+        if effective_heal < 0.999 then
             return
         end
         local boss_id = Attribution.ResolveRelevantBoss(inst, collector)

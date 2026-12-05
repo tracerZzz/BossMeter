@@ -27,6 +27,9 @@ local function make_noop_proxy(ent_ref)
         CanBeAttacked = function()
             return ent_ref.valid and not (ent_ref.ent.components.health and ent_ref.ent.components.health:IsDead())
         end,
+        CanTarget = function(_, target)
+            return target ~= nil and target:IsValid() and not (target.components.health and target.components.health:IsDead())
+        end,
     }, {
         __index = function() return fn end,
     })
@@ -179,6 +182,7 @@ function EngineShim:_InstallGlobals()
         FOOD_SPEED_AVERAGE = 1,
         FOOD_SPEED_BRIEF = 0,
         PERISH_ONE_DAY = 480,
+        OLDAGE_HEALTH_SCALE = 1 / 2.5,
     })
     self:_SetGlobal("EQUIPSLOTS", {
         HANDS = "hands",
@@ -292,7 +296,9 @@ function EngineShim:RunDueTasks()
                 table.remove(self.tasks, i)
             elseif task.run_at <= self.now + 1e-9 then
                 table.remove(self.tasks, i)
-                task.fn(unpack(task.args))
+                if type(task.fn) == "function" then
+                    task.fn(unpack(task.args))
+                end
                 ran = true
             else
                 i = i + 1

@@ -54,6 +54,11 @@ function Collector:TouchSession(boss_id, current_time, player_id)
     return self.sessions:TouchSession(boss_id, current_time, player_id)
 end
 
+--- Record an active combat buff (e.g. Warly spices / voltgoatjelly) observed on a player during the fight.
+function Collector:RecordPlayerBuff(boss_id, player_id, buff_id)
+    return self.sessions:RecordPlayerBuff(boss_id, player_id, buff_id)
+end
+
 --- Record a metric value for a player in an active Boss fight session.
 function Collector:Record(metric_id, boss_id, player_id, player_name, value, source_name, timestamp, player_prefab, options)
     return self.sessions:RecordValue(boss_id, metric_id, player_id, player_name, value, source_name, timestamp, player_prefab, options)

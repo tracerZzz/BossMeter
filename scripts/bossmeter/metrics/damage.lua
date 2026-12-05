@@ -128,6 +128,19 @@ function DamageCollector.AttachBoss(boss, collector)
         elseif afflicter and afflicter ~= player then
             source_name = Attribution.GetSourceName(afflicter, "随从/召唤物")
             source_icon = Attribution.ExtractIconMeta(afflicter)
+        elseif player.components and player.components.rider
+            and player.components.rider.IsRiding and player.components.rider:IsRiding() then
+            local mount = player.components.rider.GetMount and player.components.rider:GetMount()
+            local saddle = player.components.rider.GetSaddle and player.components.rider:GetSaddle()
+            local mount_name = mount and Attribution.GetSourceName(mount, "坐骑") or "坐骑"
+            local saddle_name = saddle and Attribution.GetSourceName(saddle, nil) or nil
+            if saddle_name and saddle_name ~= "" then
+                source_name = mount_name .. " (" .. saddle_name .. ")"
+            else
+                source_name = mount_name
+            end
+            source_icon = (saddle and Attribution.ExtractIconMeta(saddle))
+                or (mount and Attribution.ExtractIconMeta(mount))
         else
             source_name = Attribution.GetSourceName(data.cause, "徒手/技能")
             if type(data.cause) == "string" and data.cause ~= "" then
@@ -140,6 +153,7 @@ function DamageCollector.AttachBoss(boss, collector)
             combat_interaction = true,
             source_icon = source_icon,
         })
+        Attribution.RecordActiveCombatBuffs(player, inst.GUID, collector)
 
         -- In DST, Health:SetVal pushes "death" BEFORE Health:DoDelta pushes "healthdelta".
         -- Finalize victory here right after the killing blow is recorded so the last hit is included

@@ -192,6 +192,117 @@ return function(T)
         -- Verify consumables_used: p1 used 1 salve + 1 meatballs = 2
         local cons_m = rep.metrics["consumables_used"]
         T.assert_eq(cons_m.totals["KU_REAL_1"], 2, "p1 consumables_used = 2 (salve + meatballs)")
+
+        -- =====================================================================
+        -- Test 8: Wanda real OldAger (redirected damage drain + no double count)
+        -- =====================================================================
+        local boss2 = spawn_boss("bearger", "熊獾", 300, 50)
+        local wanda = spawn_player("KU_WANDA", "Wanda", "wanda", 1, 0)
+        wanda.components.health:SetMaxHealth(60) -- 60 age-years
+        local oldager = wanda:AddComponent("oldager")
+        wanda.components.health.redirect = function(inst, amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)
+            return oldager:OnTakeDamage(amount, overtime, cause, ignore_invincible, afflicter, ignore_absorb)
+        end
+        oldager:AddValidHealingCause("pocketwatch_heal")
+
+        shim:AdvanceTime(1)
+        -- Start session & Boss hits Wanda for 50 raw HP -> redirected into oldager (50 * 0.4 = 20 years)
+        boss2.components.combat:DoAttack(wanda)
+        -- Simulate 5 seconds of OldAger:OnUpdate ticking down the damage_remaining
+        for _ = 1, 50 do
+            oldager:OnUpdate(0.1)
+            shim:AdvanceTime(0.1)
+        end
+        -- Heal Wanda with pocketwatch_heal (+10 years -> 25 HP equivalent)
+        wanda.components.health:DoDelta(25, false, "pocketwatch_heal")
+        for _ = 1, 60 do
+            oldager:OnUpdate(0.1)
+            shim:AdvanceTime(0.1)
+        end
+
+        -- =====================================================================
+        -- Test 9: Mounted player (Beefalo riding offense + redirected mitigation + Warly food buffs)
+        -- =====================================================================
+        local rider_p = spawn_player("KU_RIDER", "BeefaloRider", "wilson", 1, 0)
+        local beefalo = shim:SpawnEntity({ prefab = "beefalo", name = "皮弗娄牛", x = 1, z = 0 })
+        beefalo:AddComponent("health"):SetMaxHealth(1000)
+        local bc = beefalo:AddComponent("combat")
+        bc:SetDefaultDamage(50)
+        local war_saddle = shim:SpawnEntity({ prefab = "saddle_war", name = "战争鞍" })
+        war_saddle.components.saddler = { GetBonusDamage = function() return 16 end }
+        rider_p.components.rider = {
+            IsRiding = function() return true end,
+            GetMount = function() return beefalo end,
+            GetSaddle = function() return war_saddle end,
+        }
+        rider_p.components.debuffable = {
+            HasDebuff = function(_, id) return id == "buff_attack" or id == "buff_electricattack" end,
+        }
+        rider_p.components.combat.redirectdamagefn = function() return beefalo end
+
+        shim:AdvanceTime(1)
+        boss2.components.combat:DoAttack(rider_p)
+        T.assert_near(rider_p.components.health.currenthealth, 150, 0.01, "mounted rider took 0 direct HP damage")
+        T.assert_near(beefalo.components.health.currenthealth, 950, 0.01, "beefalo absorbed 50 redirected damage")
+
+        -- Mounted player melee-attacks boss2 -> deals 50 + 16 = 66 attributed to "皮弗娄牛 (战争鞍)"
+        shim:AdvanceTime(1)
+        rider_p.components.combat:DoAttack(boss2)
+        T.assert_near(boss2.components.health.currenthealth, 234, 0.01, "mounted melee attack dealt 66 (beefalo 50 + war saddle 16)")
+
+        -- =====================================================================
+        -- Test 10: Real Projectile component attribution (projectile.owner -> player)
+        -- =====================================================================
+        local proj_ent = shim:SpawnEntity({ prefab = "blowdart_pipe", name = "吹箭", x = 1, z = 0 })
+        local proj = proj_ent:AddComponent("projectile")
+        proj.owner = wanda
+        proj.attacker = wanda
+        local pw = proj_ent:AddComponent("weapon")
+        pw:SetDamage(100)
+        shim:AdvanceTime(1)
+        boss2.components.combat:GetAttacked(wanda, 100, proj_ent)
+        T.assert_near(boss2.components.health.currenthealth, 134, 0.01, "projectile hit dealt 100 to boss2")
+
+        -- =====================================================================
+        -- Test 11: Real GroundPounder AoE slam hitting nearby player
+        -- =====================================================================
+        local gp = boss2:AddComponent("groundpounder")
+        gp.groundpounddamagemult = 1
+        rider_p.components.combat.redirectdamagefn = nil
+        local prev_find = TheSim.FindEntities
+        TheSim.FindEntities = function() return { rider_p } end
+        shim:AdvanceTime(1)
+        gp:DestroyPoints({ boss2:GetPosition() }, false, true, false, false, false)
+        TheSim.FindEntities = prev_find
+        T.assert_true(rider_p.components.health.currenthealth < 150, "real GroundPounder damaged dismounted player")
+
+        -- Finish boss2
+        shim:AdvanceTime(1)
+        boss2.components.combat:GetAttacked(wanda, 250, proj_ent)
+        shim:AdvanceTime(0.1)
+
+        T.assert_eq(#ended_reports, 2, "second boss report emitted")
+        local rep2 = ended_reports[2]
+        -- Wanda took ~20 age-years of damage (not 50+20 double counted) and healed ~10 age-years
+        local w_taken = rep2.metrics["damage_taken"].totals["KU_WANDA"] or 0
+        local w_heal = rep2.metrics["healing_done"].totals["KU_WANDA"] or 0
+        T.assert_true(w_taken >= 19 and w_taken <= 22, "Wanda oldager damage_taken captured without double-count (got " .. tostring(w_taken) .. ")")
+        T.assert_true(w_heal >= 9 and w_heal <= 11, "Wanda pocketwatch_heal captured via oldager (got " .. tostring(w_heal) .. ")")
+
+        -- Rider's damage_taken should ONLY be the GroundPounder hit (50), while mount absorption (50) is in mitigation
+        local r_taken = rep2.metrics["damage_taken"].totals["KU_RIDER"] or 0
+        T.assert_near(r_taken, 50, 0.01, "rider damage_taken excludes beefalo-redirected hit and includes GroundPounder hit")
+        T.assert_near(rep2.metrics["mitigation"].totals["KU_RIDER"], 50, 0.01, "beefalo-redirected 50 damage recorded in rider mitigation")
+        T.assert_near(rep2.metrics["mitigation"].sources["KU_RIDER"]["皮弗娄牛"], 50, 0.01, "mount mitigation source attributed to 皮弗娄牛")
+        T.assert_near(rep2.metrics["damage_total"].sources["KU_RIDER"]["皮弗娄牛 (战争鞍)"], 66, 0.01, "mounted melee attack attributed to 皮弗娄牛 (战争鞍)")
+
+        -- Warly combat buffs recorded on rider_p
+        T.assert_true(rep2.player_buffs and rep2.player_buffs["KU_RIDER"] and rep2.player_buffs["KU_RIDER"]["buff_attack"] == true, "Warly buff_attack recorded")
+        T.assert_true(rep2.player_buffs and rep2.player_buffs["KU_RIDER"] and rep2.player_buffs["KU_RIDER"]["buff_electricattack"] == true, "Warly buff_electricattack recorded")
+
+        -- Projectile damage attributed to Wanda (100 + 134 clamped = 234)
+        T.assert_near(rep2.metrics["damage_total"].totals["KU_WANDA"], 234, 0.01, "projectile damage attributed to Wanda")
+        T.assert_near(rep2.metrics["damage_total"].sources["KU_WANDA"]["吹箭"], 234, 0.01, "projectile source name attributed to 吹箭")
     end)
 
     shim:Teardown()

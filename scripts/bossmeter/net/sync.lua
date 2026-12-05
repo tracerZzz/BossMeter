@@ -143,6 +143,7 @@ function Sync.BuildSummaryOnly(summary)
         pause_gaps = summary.pause_gaps,
         outcome = summary.outcome,
         players = summary.players,
+        player_buffs = summary.player_buffs,
         metric_defs = summary.metric_defs,
         metrics = {},
         _is_summary_only = true,
