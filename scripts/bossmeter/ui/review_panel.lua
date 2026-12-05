@@ -31,9 +31,9 @@ local OUTCOME_STYLE = {
 }
 
 local COMBAT_BUFF_ORDER = {
-    { id = "buff_attack",           prefab = "spice_chili",   hover = "生效增益：辣椒粉（攻击 +20%）" },
-    { id = "buff_playerabsorption", prefab = "spice_garlic",  hover = "生效增益：蒜粉（承伤 -33%）" },
-    { id = "buff_electricattack",   prefab = "voltgoatjelly", hover = "生效增益：伏特羊肉冻（攻击带电）" },
+    { id = "buff_attack",           prefab = "spice_chili",   label = "辣椒粉" },
+    { id = "buff_playerabsorption", prefab = "spice_garlic",  label = "蒜粉" },
+    { id = "buff_electricattack",   prefab = "voltgoatjelly", label = "羊冻" },
 }
 
 local PLAYER_COLOURS = {
@@ -956,18 +956,20 @@ function ReviewPanel:HideRichTooltip(owner)
     end
 end
 
-function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, source_icons)
+function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, source_icons, active_buffs)
     if not self.rich_tooltip then
         return
     end
     self._tooltip_owner = owner
     self.rich_tooltip:KillAllChildren()
 
+    local has_buffs = active_buffs and #active_buffs > 0
+    local buff_h = has_buffs and 30 or 0
     local card_w = 276
     local header_h = 30
     local row_h = 28
     local num_rows = math.max(1, #sources)
-    local card_h = header_h + num_rows * row_h + 14
+    local card_h = header_h + buff_h + num_rows * row_h + 14
 
     -- Gold outer rim + warm-dark translucent backing
     local border = self.rich_tooltip:AddChild(Image("images/global.xml", "square.tex"))
@@ -993,9 +995,40 @@ function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, so
     div:SetPosition(0, top_y - header_h, 0)
     div:SetClickable(false)
 
+    local body_top_y = top_y - header_h
+    if has_buffs then
+        local by = body_top_y - 14
+        local blbl = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 13, "增益:"))
+        blbl:SetHAlign(ANCHOR_LEFT)
+        blbl:SetRegionSize(40, 18)
+        blbl:SetPosition(-card_w / 2 + 30, by, 0)
+        blbl:SetColour(0.76, 0.88, 0.68, 0.95)
+        blbl:SetClickable(false)
+
+        local bx = -card_w / 2 + 56
+        for _, bspec in ipairs(active_buffs) do
+            local bic = self.rich_tooltip:AddChild(NativeAssets.CreateSourceIcon(bspec.prefab, 18, { prefab = bspec.prefab }))
+            bic:SetPosition(bx, by, 0)
+            bic:SetClickable(false)
+
+            local bt = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 13, bspec.label))
+            bt:SetHAlign(ANCHOR_LEFT)
+            bt:SetRegionSize(48, 18)
+            bt:SetPosition(bx + 34, by, 0)
+            bt:SetColour(0.92, 0.95, 0.84, 1)
+            bt:SetClickable(false)
+            bx = bx + 68
+        end
+
+        local div2 = self.rich_tooltip:AddChild(NativeAssets.CreateDivider(card_w - 18))
+        div2:SetPosition(0, body_top_y - buff_h, 0)
+        div2:SetClickable(false)
+        body_top_y = body_top_y - buff_h
+    end
+
     if #sources == 0 then
-        local empty = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 15, "暂无详细来源记录"))
-        empty:SetPosition(0, top_y - header_h - row_h / 2 - 4, 0)
+        local empty = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 15, has_buffs and "战斗中无额外道具消耗" or "暂无详细来源记录"))
+        empty:SetPosition(0, body_top_y - row_h / 2 - 4, 0)
         empty:SetColour(0.72, 0.70, 0.66, 0.9)
         empty:SetClickable(false)
     else
@@ -1006,7 +1039,7 @@ function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, so
             fallback_spec = { tex = col_spec.tooltip_fallback_tex, tint = col_spec.tint }
         end
         for idx, entry in ipairs(sources) do
-            local ry = top_y - header_h - 6 - (idx - 0.5) * row_h
+            local ry = body_top_y - 6 - (idx - 0.5) * row_h
             local icon_meta = source_icons and source_icons[entry.name]
 
             if show_slot then
@@ -1415,7 +1448,7 @@ function ReviewPanel:RefreshOverview(report)
         badge:SetScale(0.38)
         badge:SetPosition(-376, 0, 0)
 
-        -- Player name + Highlight award & active Warly food buff icon badges stacked cleanly beside portrait
+        -- Collect active Warly combat food buffs (shown inside consumables tooltip to keep awards row clean)
         local active_buffs = {}
         local pbuff_map = report.player_buffs and report.player_buffs[p.pid]
         if pbuff_map then
@@ -1425,8 +1458,10 @@ function ReviewPanel:RefreshOverview(report)
                 end
             end
         end
-        local has_badges = (#player_awards > 0) or (#active_buffs > 0)
-        local name_y = has_badges and 9 or 0
+
+        -- Player name + Highlight award icon badges stacked cleanly beside portrait
+        local has_awards = #player_awards > 0
+        local name_y = has_awards and 9 or 0
         local name_txt = row:AddChild(Text(BODYTEXTFONT, 17, tostring(p.name)))
         name_txt:SetHAlign(ANCHOR_LEFT)
         name_txt:SetRegionSize(148, 22)
@@ -1437,37 +1472,21 @@ function ReviewPanel:RefreshOverview(report)
             name_txt:SetColour(0.95, 0.93, 0.88, 1)
         end
 
-        local badge_slot = 0
-        for _, award in ipairs(player_awards) do
-            badge_slot = badge_slot + 1
-            local ax = -341 + (badge_slot - 1) * 23
-            local ay = -10
-            local abtn = row:AddChild(ImageButton("images/global.xml", "square.tex"))
-            configure_sized_button(abtn, 20, 20, 1.0)
-            abtn:SetPosition(ax, ay, 0)
-            abtn.clickoffset = Vector3(0, 0, 0)
-            abtn:SetImageNormalColour(0.16, 0.14, 0.10, 0.72)
-            abtn:SetImageFocusColour(0.34, 0.28, 0.16, 0.95)
-            abtn:SetHoverText(award.hover, { offset_y = 30 })
+        if has_awards then
+            for a_idx, award in ipairs(player_awards) do
+                local ax = -341 + (a_idx - 1) * 24
+                local ay = -10
+                local abtn = row:AddChild(ImageButton("images/global.xml", "square.tex"))
+                configure_sized_button(abtn, 20, 20, 1.0)
+                abtn:SetPosition(ax, ay, 0)
+                abtn.clickoffset = Vector3(0, 0, 0)
+                abtn:SetImageNormalColour(0.16, 0.14, 0.10, 0.72)
+                abtn:SetImageFocusColour(0.34, 0.28, 0.16, 0.95)
+                abtn:SetHoverText(award.hover, { offset_y = 30 })
 
-            local aic = abtn:AddChild(create_icon_image(award, 16))
-            aic:SetClickable(false)
-        end
-        for _, bspec in ipairs(active_buffs) do
-            if badge_slot >= 6 then break end
-            badge_slot = badge_slot + 1
-            local ax = -341 + (badge_slot - 1) * 23
-            local ay = -10
-            local bbtn = row:AddChild(ImageButton("images/global.xml", "square.tex"))
-            configure_sized_button(bbtn, 20, 20, 1.0)
-            bbtn:SetPosition(ax, ay, 0)
-            bbtn.clickoffset = Vector3(0, 0, 0)
-            bbtn:SetImageNormalColour(0.14, 0.18, 0.14, 0.78)
-            bbtn:SetImageFocusColour(0.26, 0.34, 0.22, 0.95)
-            bbtn:SetHoverText(bspec.hover, { offset_y = 30 })
-
-            local bic = bbtn:AddChild(NativeAssets.CreateSourceIcon(bspec.prefab, 16, { prefab = bspec.prefab }))
-            bic:SetClickable(false)
+                local aic = abtn:AddChild(create_icon_image(award, 16))
+                aic:SetClickable(false)
+            end
         end
 
         -- 7 per-cell hoverable metric cells (rich icon tooltip with weapon/armor/food/boss logos)
@@ -1486,7 +1505,8 @@ function ReviewPanel:RefreshOverview(report)
                 local row_pos = row:GetPosition()
                 local cx = scroll_x + (row_pos and row_pos.x or 0) + col.x
                 local cy = scroll_y + (row_pos and row_pos.y or 0)
-                self:ShowRichTooltip(cell_btn, cx, cy, tooltip_title, src_list, col, report.source_icons)
+                local cell_buffs = (col.key == "consumables" and #active_buffs > 0) and active_buffs or nil
+                self:ShowRichTooltip(cell_btn, cx, cy, tooltip_title, src_list, col, report.source_icons, cell_buffs)
             end)
             cell_btn:SetOnLoseFocus(function()
                 self:HideRichTooltip(cell_btn)
