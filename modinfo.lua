@@ -3,8 +3,8 @@ local is_zh = (locale == "zh" or locale == "zhr" or locale == "zht")
 
 name = "BossMeter"
 description = is_zh
-    and "Boss战数据统计与可视化回顾面板：支持伤害输出、活跃DPS、生存承伤、护甲/坐骑减伤、辅助治疗、资源消耗与大厨增益展示及外部模组自定义指标扩展。"
-    or "Boss fight stats & post-combat review panel: tracks Damage, Active DPS, Damage Taken, Mitigation (armor & mounts), Deaths, Healing, Consumables, Warly food buffs, and custom external mod metrics."
+    and "Boss战数据统计与可视化回顾面板：支持伤害输出、活跃DPS、生存承伤、护甲/坐骑减伤、死亡统计、治疗回血、消耗品与沃利大厨增益展示，内置中英文双语与局内个人设置。"
+    or "Boss fight stats & post-combat review panel: tracks Damage, Active DPS, Damage Taken, Mitigation (armor & mounts), Deaths, Healing, Consumables, and Warly food buffs, with zh/en localization and in-panel local preferences."
 author = "tracerZzz"
 version = "1.0.0"
 

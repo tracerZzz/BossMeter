@@ -50,9 +50,8 @@
 | `include_minibosses` | `true` | 是否记录常见高频小 Boss（树精守卫、蜘蛛女王、座狼等） |
 | `chat_notices` | `true` | 开战与战报产出时是否在本地聊天栏提醒（客户端可独立覆盖） |
 
-### 外部模组扩展 & 开发文档
+### 文档
 
-- 外部模组自定义指标 API：[docs/api.md](docs/api.md)
 - 总体架构与同步协议：[docs/architecture.md](docs/architecture.md)
 - 统计边界规范：[docs/session_boundaries.md](docs/session_boundaries.md)
 - 变更日志：[docs/CHANGELOG.md](docs/CHANGELOG.md)
@@ -102,7 +101,6 @@ bash tools/package_release.sh
 
 ### Documentation & Development
 
-- External Mod Extension API: [docs/api.md](docs/api.md)
 - Architecture & Sync Protocol: [docs/architecture.md](docs/architecture.md)
 - Session Boundaries Spec: [docs/session_boundaries.md](docs/session_boundaries.md)
 - Changelog: [docs/CHANGELOG.md](docs/CHANGELOG.md)

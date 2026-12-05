@@ -4,9 +4,9 @@
 
 ## 1. 文档维护约定 (`docs/`)
 
-- `docs/` 目录仅用于沉淀**面向项目本身的持久设计、规范与当前生效状态**，不按 AI 会话堆砌一次性的 `plan` 或 `walkthrough` 文件。
-- `docs/` 当前维护 4 份核心文档：`docs/architecture.md`（总体架构）、`docs/session_boundaries.md`（统计边界规范）、`docs/api.md`（外部扩展 API）、`docs/CHANGELOG.md`（开源变更记录）。
-- 每次代码变更若涉及架构、公共 API、配置项或统计边界的调整，应同步更新 `docs/` 下对应的现有文档，保持文档与代码现状一致。
+- `docs/` 目录仅用于沉淀**面向项目本身的持久设计与当前生效事实**，不记录 `todo`、未来规划或一次性 `plan` / `walkthrough` 文件。
+- `docs/` 当前维护 3 份核心文档：`docs/architecture.md`（总体架构）、`docs/session_boundaries.md`（统计边界规范）、`docs/CHANGELOG.md`（开源变更记录）。
+- 每次代码变更若涉及架构、配置项或统计边界的调整，应同步更新 `docs/` 下对应的现有文档，保持文档与代码现状一致。
 - **开源仓库卫生**：所有文档与代码中严禁包含个人或本地环境信息（如私人主机别名、测试服名称、本地绝对路径或私密部署脚本细节），严格按开源项目标准编写文档与变更记录（`CHANGELOG.md` 遵循 Keep a Changelog 规范）。
 
 ## 2. 核心统计边界约束
