@@ -1,6 +1,8 @@
 -- scripts/bossmeter/core/awards.lua
 -- Pure-Lua post-combat highlight award calculator for standout player metrics.
 
+local I18n = require("bossmeter/core/i18n")
+
 local Awards = {}
 
 local AWARD_DEFS = {
@@ -8,10 +10,10 @@ local AWARD_DEFS = {
         id = "mvp_damage",
         field = "damage",
         min_val = 1,
-        title = "输出核心",
+        title_key = "award_mvp_damage_title",
         fmt = function(p, total_dmg)
             local pct = (total_dmg and total_dmg > 0) and (p.damage / total_dmg * 100) or 0
-            return string.format("【输出核心】全场伤害最高 (%.0f · %.0f%%)", p.damage, pct)
+            return I18n.T("award_mvp_damage_hover", p.damage, pct)
         end,
         tex = "icon_damage.tex",
         tint = { 1.00, 0.84, 0.28, 1 },
@@ -20,9 +22,9 @@ local AWARD_DEFS = {
         id = "iron_wall",
         field = "mitigation",
         min_val = 1,
-        title = "铜墙铁壁",
+        title_key = "award_iron_wall_title",
         fmt = function(p)
-            return string.format("【铜墙铁壁】护甲减伤最高 (%.0f)", p.mitigation)
+            return I18n.T("award_iron_wall_hover", p.mitigation)
         end,
         tex = "icon_armor.tex",
         tint = { 0.48, 0.82, 1.00, 1 },
@@ -31,9 +33,9 @@ local AWARD_DEFS = {
         id = "field_medic",
         field = "healing",
         min_val = 1,
-        title = "战地医官",
+        title_key = "award_field_medic_title",
         fmt = function(p)
-            return string.format("【战地医官】治疗回血最高 (%.0f)", p.healing)
+            return I18n.T("award_field_medic_hover", p.healing)
         end,
         tex = "icon_health.tex",
         tint = { 0.42, 0.96, 0.54, 1 },
@@ -42,9 +44,9 @@ local AWARD_DEFS = {
         id = "frontline_tank",
         field = "taken",
         min_val = 1,
-        title = "抗压先锋",
+        title_key = "award_frontline_tank_title",
         fmt = function(p)
-            return string.format("【抗压先锋】承受伤害最高 (%.0f)", p.taken)
+            return I18n.T("award_frontline_tank_hover", p.taken)
         end,
         tex = "icon_health.tex",
         tint = { 1.00, 0.42, 0.38, 1 },
@@ -53,9 +55,9 @@ local AWARD_DEFS = {
         id = "ghost_visitor",
         field = "deaths",
         min_val = 1,
-        title = "灵魂常客",
+        title_key = "award_ghost_visitor_title",
         fmt = function(p)
-            return string.format("【灵魂常客】本场阵亡最多 (%.0f 次)", p.deaths)
+            return I18n.T("award_ghost_visitor_hover", p.deaths)
         end,
         atlas = "images/avatars.xml",
         tex = "avatar_ghost_wilson.tex",
@@ -65,9 +67,9 @@ local AWARD_DEFS = {
         id = "gourmet",
         field = "consumables",
         min_val = 2,
-        title = "干饭大王",
+        title_key = "award_gourmet_title",
         fmt = function(p)
-            return string.format("【干饭大王】消耗食物/药品最多 (%.0f 次)", p.consumables)
+            return I18n.T("award_gourmet_hover", p.consumables)
         end,
         tex = "icon_food.tex",
         tint = { 0.98, 0.88, 0.62, 1 },
@@ -108,7 +110,7 @@ function Awards.Compute(players, max_per_player)
                     if #list < cap then
                         table.insert(list, {
                             id = def.id,
-                            title = def.title,
+                            title = I18n.T(def.title_key),
                             hover = def.fmt(p, total_dmg),
                             tex = def.tex,
                             atlas = def.atlas,

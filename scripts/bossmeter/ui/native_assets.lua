@@ -4,82 +4,27 @@
 
 local Widget = require "widgets/widget"
 local Image = require "widgets/image"
+local I18n = require("bossmeter/core/i18n")
 
 local NativeAssets = {}
+
+function NativeAssets.ResolveSourceDisplayName(raw_name, icon_meta)
+    return I18n.ResolveSourceDisplayName(raw_name, icon_meta)
+end
 
 local scrapbook_data_loaded = false
 local scrapbook_data = nil
 local reverse_name_index = nil
 
--- Fallback alias map for common Chinese/English display names, environmental causes, and mock sources
+-- Language-neutral environmental cause -> Scrapbook attribute icon map
 local SOURCE_ALIASES = {
-    -- Environmental causes -> Scrapbook attribute icons
-    ["火焰"] = "icon_burnable.tex",
-    ["严寒"] = "icon_cold.tex",
-    ["过热"] = "icon_heat.tex",
-    ["饥饿"] = "icon_hunger.tex",
-    ["黑暗"] = "icon_sanity.tex",
-    ["自然恢复"] = "icon_health.tex",
-    -- Common weapons & skills
-    ["火腿棒"] = "hambat",
-    ["暗影剑"] = "nightsword",
-    ["亮茄剑"] = "sword_lunarplant",
-    ["奔雷矛"] = "spear_wathgrithr_lightning",
-    ["战斗长矛"] = "spear_wathgrithr",
-    ["长矛"] = "spear",
-    ["触手尖刺"] = "tentaclespike",
-    ["阿比盖尔"] = "abigail",
-    ["警告表"] = "pocketwatch_weapon",
-    ["暗影决斗者"] = "shadowduelist",
-    ["触手书"] = "book_tentacles",
-    ["火魔杖"] = "firestaff",
-    ["冰魔杖"] = "icestaff",
-    ["露西斧"] = "lucy",
-    ["灵魂跳跃"] = "wortox_soul",
-    ["灵魂治愈"] = "wortox_soul",
-    ["鹿人变身"] = "wereitem_moose",
-    -- Common armors
-    ["橄榄球头盔"] = "footballhat",
-    ["木甲"] = "armorwood",
-    ["铥矿甲"] = "armorruins",
-    ["铥矿皇冠"] = "ruinshat",
-    ["大理石甲"] = "armormarble",
-    ["骨头盔甲"] = "armorskeleton",
-    ["暗影甲"] = "armor_sanity",
-    ["鳞甲"] = "armordragonfly",
-    ["绝望石盔甲"] = "armordreadstone",
-    ["亮茄盔甲"] = "armor_lunarplant",
-    ["虚空长袍"] = "armor_voidcloth",
-    -- Common foods & healing items
-    ["波兰水饺"] = "perogies",
-    ["饺子"] = "perogies",
-    ["肉丸"] = "meatballs",
-    ["蜂蜜药膏"] = "bandage",
-    ["治疗药膏"] = "healingsalve",
-    ["熟鸟蛋"] = "bird_egg_cooked",
-    ["太妃糖"] = "taffy",
-    ["蓝蘑菇"] = "blue_cap",
-    ["采摘的蓝蘑菇"] = "blue_cap",
-    ["烤蓝蘑菇"] = "blue_cap_cooked",
-    ["绿蘑菇"] = "green_cap",
-    ["熟绿蘑菇"] = "green_cap_cooked",
-    ["蝴蝶翅膀"] = "butterflywings",
-    ["火龙果派"] = "dragonpie",
-    -- Common Bosses & Minions
-    ["独眼巨鹿"] = "deerclops",
-    ["龙蝇"] = "dragonfly",
-    ["岩浆虫"] = "lavae",
-    ["蜂后"] = "beequeen",
-    ["嗡嗡蜜蜂"] = "beeguard",
-    ["熊獾"] = "bearger",
-    ["蚁狮"] = "antlion",
-    ["克劳斯"] = "klaus",
-    ["麋鹿鹅"] = "moose",
-    ["邪天翁"] = "malbatross",
-    ["毒菌蟾蜍"] = "toadstool",
-    ["远古织影者"] = "stalker_atrium",
-    ["远古犀牛"] = "minotaur",
-    ["天体英雄"] = "alterguardian_phase1",
+    fire = "icon_burnable.tex",
+    cold = "icon_cold.tex",
+    hot = "icon_heat.tex",
+    hunger = "icon_hunger.tex",
+    darkness = "icon_sanity.tex",
+    DARKNESS = "icon_sanity.tex",
+    regen = "icon_health.tex",
 }
 
 local function get_scrapbook_data()

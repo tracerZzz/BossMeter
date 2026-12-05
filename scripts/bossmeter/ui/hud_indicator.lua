@@ -6,6 +6,7 @@ local Image = require "widgets/image"
 local Text = require "widgets/text"
 
 local NativeAssets = require("bossmeter/ui/native_assets")
+local I18n = require("bossmeter/core/i18n")
 
 local POS_STORAGE_KEY = "bossmeter_hud_indicator_pos"
 
@@ -36,7 +37,7 @@ local HudIndicator = Class(Widget, function(self)
     self.rec_txt:SetPosition(22, 20, 0)
     self.rec_txt:SetColour(1, 0.88, 0.84, 1)
 
-    self:SetHoverText("BossMeter 记录中\n左键拖动 | 右键重置位置", { offset_y = -42 })
+    self:SetHoverText(I18n.T("hud_hover_default"), { offset_y = -42 })
     self:Hide()
 end)
 
@@ -147,7 +148,7 @@ function HudIndicator:SetRecording(boss_name, boss_prefab)
     if boss_name and boss_name ~= "" then
         local display_name = NativeAssets.ResolveBossDisplayName(boss_prefab, boss_name)
         self.boss_badge:SetBoss(boss_prefab)
-        self:SetHoverText("记录中: " .. tostring(display_name) .. "\n左键拖动 | 右键重置位置", { offset_y = -42 })
+        self:SetHoverText(I18n.T("hud_hover_boss", tostring(display_name)), { offset_y = -42 })
         self:Show()
     else
         self:StopDrag()

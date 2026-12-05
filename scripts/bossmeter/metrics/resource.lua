@@ -13,7 +13,7 @@ function ResourceCollector.AttachHealerHook(env, collector)
         end
         local orig_heal = healer.Heal
         healer.Heal = function(self, target, doer)
-            local item_name = Attribution.GetSourceName(self and self.inst, "治疗道具")
+            local item_name = Attribution.GetSourceName(self and self.inst, "src_heal_item")
             local item_icon = Attribution.ExtractIconMeta(self and self.inst)
             local prev_doer = target and target._bossmeter_heal_doer
             local prev_src = target and target._bossmeter_heal_source
@@ -66,7 +66,7 @@ function ResourceCollector.AttachPlayer(player, collector)
         end
         local pid, pname, pprefab = Attribution.GetPlayerInfo(consumer)
         local food = data and data.food
-        local src = Attribution.GetSourceName(food, "食物")
+        local src = Attribution.GetSourceName(food, "src_food")
         local icon_meta = Attribution.ExtractIconMeta(food)
         collector:Record("consumables_used", boss_id, pid, pname, 1, src, GetTime(), pprefab, {
             touch_activity = false,

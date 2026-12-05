@@ -9,76 +9,76 @@ local MockData = {}
 local BOSS_POOL = {
     {
         prefab = "dragonfly",
-        name = "龙蝇",
+        name = "dragonfly",
         max_hp = 27500,
         taken_sources = {
-            { name = "龙蝇",   icon = { prefab = "dragonfly" } },
-            { name = "岩浆虫", icon = { prefab = "lavae" } },
-            { name = "火焰",   icon = { tex = "icon_burnable.tex" } },
+            { name = "dragonfly", icon = { prefab = "dragonfly" } },
+            { name = "lavae",     icon = { prefab = "lavae" } },
+            { name = "fire",      icon = { tex = "icon_burnable.tex" } },
         },
     },
     {
         prefab = "deerclops",
-        name = "独眼巨鹿",
+        name = "deerclops",
         max_hp = 4000,
         taken_sources = {
-            { name = "独眼巨鹿", icon = { prefab = "deerclops" } },
-            { name = "严寒",     icon = { tex = "icon_cold.tex" } },
+            { name = "deerclops", icon = { prefab = "deerclops" } },
+            { name = "cold",      icon = { tex = "icon_cold.tex" } },
         },
     },
     {
         prefab = "beequeen",
-        name = "蜂后",
+        name = "beequeen",
         max_hp = 22500,
         taken_sources = {
-            { name = "蜂后",     icon = { prefab = "beequeen" } },
-            { name = "嗡嗡蜜蜂", icon = { prefab = "beeguard" } },
+            { name = "beequeen", icon = { prefab = "beequeen" } },
+            { name = "beeguard", icon = { prefab = "beeguard" } },
         },
     },
     {
         prefab = "bearger",
-        name = "熊獾",
+        name = "bearger",
         max_hp = 6000,
         taken_sources = {
-            { name = "熊獾", icon = { prefab = "bearger" } },
+            { name = "bearger", icon = { prefab = "bearger" } },
         },
     },
     {
         prefab = "antlion",
-        name = "蚁狮",
+        name = "antlion",
         max_hp = 6000,
         taken_sources = {
-            { name = "沙刺", icon = { prefab = "sandspike" } },
-            { name = "过热", icon = { tex = "icon_heat.tex" } },
+            { name = "sandspike", icon = { prefab = "sandspike" } },
+            { name = "hot",       icon = { tex = "icon_heat.tex" } },
         },
     },
     {
         prefab = "klaus",
-        name = "克劳斯",
+        name = "klaus",
         max_hp = 10000,
         taken_sources = {
-            { name = "克劳斯", icon = { prefab = "klaus" } },
-            { name = "火焰",   icon = { tex = "icon_burnable.tex" } },
+            { name = "klaus", icon = { prefab = "klaus" } },
+            { name = "fire",  icon = { tex = "icon_burnable.tex" } },
         },
     },
 }
 
 local PLAYER_POOL = {
-    { id = "KU_MOCK_1",  name = "Wilson",    prefab = "wilson",     weapons = { "火腿棒", "暗影剑" } },
-    { id = "KU_MOCK_2",  name = "Wolfgang",  prefab = "wolfgang",   weapons = { "暗影剑", "亮茄剑" } },
-    { id = "KU_MOCK_3",  name = "Wigfrid",   prefab = "wathgrithr", weapons = { "奔雷矛", "战斗长矛" } },
-    { id = "KU_MOCK_4",  name = "Wortox",    prefab = "wortox",     weapons = { "触手尖刺", "灵魂跳跃" } },
-    { id = "KU_MOCK_5",  name = "Wendy",     prefab = "wendy",      weapons = { "阿比盖尔", "火腿棒" } },
-    { id = "KU_MOCK_6",  name = "Wanda",     prefab = "wanda",      weapons = { "警告表", "暗影剑" } },
-    { id = "KU_MOCK_7",  name = "Maxwell",   prefab = "waxwell",    weapons = { "暗影决斗者", "暗影剑" } },
-    { id = "KU_MOCK_8",  name = "WX-78",     prefab = "wx78",       weapons = { "亮茄剑", "火腿棒" } },
-    { id = "KU_MOCK_9",  name = "Wicker",    prefab = "wickerbottom", weapons = { "触手书", "火魔杖" } },
-    { id = "KU_MOCK_10", name = "Woodie",    prefab = "woodie",     weapons = { "鹿人变身", "露西斧" } },
+    { id = "KU_MOCK_1",  name = "Wilson",    prefab = "wilson",       weapons = { "hambat", "nightsword" } },
+    { id = "KU_MOCK_2",  name = "Wolfgang",  prefab = "wolfgang",     weapons = { "nightsword", "sword_lunarplant" } },
+    { id = "KU_MOCK_3",  name = "Wigfrid",   prefab = "wathgrithr",   weapons = { "spear_wathgrithr_lightning", "spear_wathgrithr" } },
+    { id = "KU_MOCK_4",  name = "Wortox",    prefab = "wortox",       weapons = { "tentaclespike", "wortox_soul" } },
+    { id = "KU_MOCK_5",  name = "Wendy",     prefab = "wendy",        weapons = { "abigail", "hambat" } },
+    { id = "KU_MOCK_6",  name = "Wanda",     prefab = "wanda",        weapons = { "pocketwatch_weapon", "nightsword" } },
+    { id = "KU_MOCK_7",  name = "Maxwell",   prefab = "waxwell",      weapons = { "shadowduelist", "nightsword" } },
+    { id = "KU_MOCK_8",  name = "WX-78",     prefab = "wx78",         weapons = { "sword_lunarplant", "hambat" } },
+    { id = "KU_MOCK_9",  name = "Wicker",    prefab = "wickerbottom", weapons = { "book_tentacles", "firestaff" } },
+    { id = "KU_MOCK_10", name = "Woodie",    prefab = "woodie",       weapons = { "wereitem_moose", "lucy" } },
 }
 
-local ARMORS = { "橄榄球头盔", "木甲", "铥矿甲", "大理石甲", "骨头盔甲" }
-local HEAL_SOURCES = { "波兰水饺", "蜂蜜药膏", "治疗药膏", "灵魂治愈", "蓝蘑菇" }
-local CONSUMABLES = { "波兰水饺", "肉丸", "蜂蜜药膏", "熟鸟蛋", "太妃糖" }
+local ARMORS = { "footballhat", "armorwood", "armorruins", "armormarble", "armorskeleton" }
+local HEAL_SOURCES = { "perogies", "bandage", "healingsalve", "wortox_soul", "blue_cap" }
+local CONSUMABLES = { "perogies", "meatballs", "bandage", "bird_egg_cooked", "taffy" }
 
 local function rand_int(lo, hi)
     return math.random(lo, hi)

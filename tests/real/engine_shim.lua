@@ -139,14 +139,14 @@ function EngineShim:_InstallGlobals()
     end)
     self:_SetGlobal("STRINGS", {
         NAMES = {
-            HAMBAT = "火腿棒",
-            DARKSWORD = "暗影刀",
-            FOOTBALLHAT = "橄榄球头盔",
-            ARMORWOOD = "木甲",
-            HEALINGSALVE = "治疗药膏",
-            MEATBALLS = "肉丸",
-            DEERCLOPS = "独眼巨鹿",
-            BEEQUEEN = "蜂王",
+            HAMBAT = "Ham Bat",
+            DARKSWORD = "Dark Sword",
+            FOOTBALLHAT = "Football Helmet",
+            ARMORWOOD = "Log Suit",
+            HEALINGSALVE = "Healing Salve",
+            MEATBALLS = "Meatballs",
+            DEERCLOPS = "Deerclops",
+            BEEQUEEN = "Bee Queen",
         },
     })
     self:_SetGlobal("TUNING", {

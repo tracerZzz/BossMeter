@@ -1,13 +1,9 @@
 -- scripts/bossmeter/core/history_query.lua
 -- Pure-Lua filtering and pagination helpers for BossMeter history report list.
 
-local HistoryQuery = {}
+local I18n = require("bossmeter/core/i18n")
 
-local OUTCOME_LABELS = {
-    victory = "击杀",
-    timeout = "脱战",
-    despawn = "消失",
-}
+local HistoryQuery = {}
 
 local function trim(s)
     if type(s) ~= "string" then
@@ -45,24 +41,21 @@ local function build_search_haystack(report, resolve_boss_name_fn)
     push(report.boss_prefab)
 
     push(report.outcome)
-    if report.outcome and OUTCOME_LABELS[report.outcome] then
-        push(OUTCOME_LABELS[report.outcome])
+    if report.outcome then
+        push(I18n.OutcomeLabel(report.outcome))
     end
 
     local sd, ed = report.start_day, report.end_day
     if sd and ed then
         if sd == ed then
-            push(string.format("第%d天", sd))
-            push(string.format("第 %d 天", sd))
+            push(I18n.T("day_single", sd))
         else
-            push(string.format("第%d-%d天", sd, ed))
-            push(string.format("第 %d-%d 天", sd, ed))
+            push(I18n.T("day_range", sd, ed))
         end
         push(sd)
         push(ed)
     elseif sd then
-        push(string.format("第%d天", sd))
-        push(string.format("第 %d 天", sd))
+        push(I18n.T("day_single", sd))
         push(sd)
     end
 
@@ -139,7 +132,7 @@ function HistoryQuery.GetFilterOptions(reports, resolve_boss_name_fn)
 
         local out_key = tostring(r.outcome or "unknown")
         if not outcome_map[out_key] then
-            outcome_map[out_key] = { value = out_key, label = OUTCOME_LABELS[out_key] or out_key, count = 0 }
+            outcome_map[out_key] = { value = out_key, label = I18n.OutcomeLabel(out_key), count = 0 }
         end
         outcome_map[out_key].count = outcome_map[out_key].count + 1
 
@@ -149,7 +142,7 @@ function HistoryQuery.GetFilterOptions(reports, resolve_boss_name_fn)
             if ed < sd then ed = sd end
             for d = sd, ed do
                 if not day_map[d] then
-                    day_map[d] = { value = d, label = string.format("第 %d 天", d), count = 0 }
+                    day_map[d] = { value = d, label = I18n.T("day_single", d), count = 0 }
                 end
                 day_map[d].count = day_map[d].count + 1
             end

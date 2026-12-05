@@ -5,6 +5,7 @@ local Widget = require "widgets/widget"
 local Image = require "widgets/image"
 local Text = require "widgets/text"
 local ScrollableList = require "widgets/scrollablelist"
+local I18n = require("bossmeter/core/i18n")
 
 local DEFAULT_PALETTE = {
     { 0.92, 0.40, 0.34, 0.92 },
@@ -39,7 +40,7 @@ local BarChart = Class(Widget, function(self, width, height)
     self.width = width or 480
     self.height = height or 140
     self.rows_root = self:AddChild(Widget("RowsRoot"))
-    self.empty_text = self:AddChild(Text(BODYTEXTFONT, 19, "暂无该项数据"))
+    self.empty_text = self:AddChild(Text(BODYTEXTFONT, 19, I18n.T("chart_bar_empty")))
     self.empty_text:SetColour(0.74, 0.72, 0.68, 0.85)
     self.empty_text:Hide()
 end)

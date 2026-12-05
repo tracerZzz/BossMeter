@@ -9,10 +9,10 @@ local function resolve_noncombat_source(inst, data, is_direct_boss, fallback_lab
     local fire_ctx = inst._bossmeter_fire_ctx
     local cause = data and data.cause
     if fire_ctx or cause == "fire" then
-        return Attribution.GetSourceName("fire", "火焰"), { tex = "icon_burnable.tex" }
+        return "fire", { tex = "icon_burnable.tex" }
     end
     if cause == "lightning" then
-        return Attribution.GetSourceName("lightning", "闪电"), nil
+        return "lightning", nil
     end
     local fire_doer = fire_ctx and fire_ctx.doer
     local afflicter = (data and data.afflicter) or fire_doer
@@ -71,7 +71,7 @@ function SurvivalCollector.AttachPlayer(player, collector)
         if data.redirected ~= nil then
             local redirected_dmg = data.original_damage or data.damage or 0
             if type(redirected_dmg) == "number" and redirected_dmg > 0 then
-                local mount_name = Attribution.GetSourceName(data.redirected, "坐骑吸收")
+                local mount_name = Attribution.GetSourceName(data.redirected, "src_mount_absorb")
                 local mount_icon = Attribution.ExtractIconMeta(data.redirected)
                 collector:Record("mitigation", boss_id, pid, pname, redirected_dmg, mount_name, now, pprefab, {
                     touch_activity = is_direct_boss,
@@ -88,13 +88,13 @@ function SurvivalCollector.AttachPlayer(player, collector)
         end
         local src, icon_meta
         if not data.attacker and data.stimuli == "darkness" then
-            src = Attribution.GetSourceName("darkness", "黑暗")
+            src = "darkness"
             icon_meta = { tex = "icon_sanity.tex" }
         elseif not data.attacker and data.stimuli == "electric" then
-            src = Attribution.GetSourceName("lightning", "闪电")
+            src = "lightning"
             icon_meta = nil
         else
-            src, icon_meta = Attribution.ResolveAttackSource(data.attacker, "Boss攻击", data, is_direct_boss)
+            src, icon_meta = Attribution.ResolveAttackSource(data.attacker, "src_boss_attack", data, is_direct_boss)
         end
         collector:Record("damage_taken", boss_id, pid, pname, dmg, src, now, pprefab, {
             touch_activity = is_direct_boss,
@@ -128,7 +128,7 @@ function SurvivalCollector.AttachPlayer(player, collector)
 
         local is_direct_boss = (afflicter_id ~= nil and afflicter_id == boss_id)
         local pid, pname, pprefab = Attribution.GetPlayerInfo(inst)
-        local src, icon_meta = resolve_noncombat_source(inst, data, is_direct_boss, "环境/持续伤害")
+        local src, icon_meta = resolve_noncombat_source(inst, data, is_direct_boss, "src_env_damage")
 
         collector:Record("damage_taken", boss_id, pid, pname, dmg, src, GetTime(), pprefab, {
             touch_activity = false,
@@ -147,7 +147,7 @@ function SurvivalCollector.AttachPlayer(player, collector)
         end
         local is_direct_boss = (afflicter_id ~= nil and afflicter_id == boss_id)
         local pid, pname, pprefab = Attribution.GetPlayerInfo(inst)
-        local src, icon_meta = resolve_noncombat_source(inst, data, is_direct_boss, "阵亡")
+        local src, icon_meta = resolve_noncombat_source(inst, data, is_direct_boss, "src_death")
         collector:Record("deaths", boss_id, pid, pname, 1, src, GetTime(), pprefab, {
             touch_activity = false,
             source_icon = icon_meta,

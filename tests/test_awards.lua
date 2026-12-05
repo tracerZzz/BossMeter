@@ -2,6 +2,7 @@
 -- Unit tests for post-combat highlight award calculation (awards.lua).
 
 local Awards = require("bossmeter/core/awards")
+local I18n = require("bossmeter/core/i18n")
 
 local function has_award(list, id)
     for _, a in ipairs(list or {}) do
@@ -23,7 +24,7 @@ return function(T)
 
     local ok_dmg, a_dmg = has_award(map["P1"], "mvp_damage")
     T.assert_true(ok_dmg, "P1 wins mvp_damage")
-    T.assert_eq(a_dmg.title, "输出核心", "mvp_damage title matches")
+    T.assert_eq(a_dmg.title, I18n.T("award_mvp_damage_title"), "mvp_damage title matches i18n")
 
     T.assert_true(has_award(map["P2"], "iron_wall"), "P2 wins iron_wall (mitigation)")
     T.assert_true(has_award(map["P2"], "frontline_tank"), "P2 wins frontline_tank (taken)")

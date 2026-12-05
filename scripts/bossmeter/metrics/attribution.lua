@@ -47,54 +47,27 @@ function Attribution.GetPlayerInfo(player)
     return pid, name, prefab
 end
 
-local CAUSE_LABELS = {
-    fire = "火焰",
-    cold = "严寒",
-    hot = "过热",
-    hunger = "饥饿",
-    DARKNESS = "黑暗",
-    darkness = "黑暗",
-    lightning = "闪电",
-    regen = "自然恢复",
-}
-
-local function lookup_localized_name(key)
-    if type(key) ~= "string" or key == "" then
-        return nil
-    end
-    if CAUSE_LABELS[key] then
-        return CAUSE_LABELS[key]
-    end
-    local strings = rawget(_G, "STRINGS")
-    if strings and strings.NAMES then
-        local localized = strings.NAMES[string.upper(key)]
-        if type(localized) == "string" and localized ~= "" then
-            return localized
-        end
-    end
-    return nil
-end
-
---- Resolve a human-readable source name from an item/entity/prefab string.
+--- Resolve a language-neutral source key (preferring prefab over display name) so clients
+-- can render official STRINGS.NAMES in their own locale.
 function Attribution.GetSourceName(source_ent, fallback)
     if type(source_ent) == "string" and source_ent ~= "" then
         if source_ent == "NIL" then
-            return fallback or "未知来源"
+            return fallback or "src_unknown"
         end
-        return lookup_localized_name(source_ent) or source_ent
+        return source_ent
     end
     if type(source_ent) == "table" then
+        if type(source_ent.prefab) == "string" and source_ent.prefab ~= "" then
+            return source_ent.prefab
+        end
         if source_ent.GetDisplayName then
             local ok, dname = pcall(source_ent.GetDisplayName, source_ent)
             if ok and dname and dname ~= "" then
                 return dname
             end
         end
-        if source_ent.prefab and source_ent.prefab ~= "" then
-            return lookup_localized_name(source_ent.prefab) or source_ent.prefab
-        end
     end
-    return fallback or "未知来源"
+    return fallback or "src_unknown"
 end
 
 --- Extract lightweight icon metadata from an entity so the client can render
@@ -128,14 +101,13 @@ local function get_distinct_weapon_label(weapon, base_name)
         return nil
     end
     local wname = nil
-    if weapon.GetDisplayName then
+    if type(weapon.prefab) == "string" and weapon.prefab ~= "" then
+        wname = weapon.prefab
+    elseif weapon.GetDisplayName then
         local ok, dname = pcall(weapon.GetDisplayName, weapon)
         if ok and type(dname) == "string" and dname ~= "" and dname ~= "MISSING NAME" then
             wname = dname
         end
-    end
-    if not wname and type(weapon.prefab) == "string" and weapon.prefab ~= "" then
-        wname = lookup_localized_name(weapon.prefab)
     end
     if wname and wname ~= "" and wname ~= base_name then
         return wname
@@ -143,23 +115,23 @@ local function get_distinct_weapon_label(weapon, base_name)
     return nil
 end
 
---- Resolve incoming attack source name and icon metadata using official entity/weapon names only.
+--- Resolve incoming attack source name and icon metadata using language-neutral prefab keys.
 -- Does not fabricate Boss skill names from StateGraph states, stimuli, or component hooks.
 function Attribution.ResolveAttackSource(attacker, fallback, attack_data, _is_boss)
-    local base_name = Attribution.GetSourceName(attacker, fallback or "Boss攻击")
+    local base_name = Attribution.GetSourceName(attacker, fallback or "src_boss_attack")
     local icon_meta = Attribution.ExtractIconMeta(attacker)
 
     if type(attacker) ~= "table" then
         return base_name, icon_meta
     end
 
-    -- Distinct named weapon/projectile entity carried in attacked payload (official entity name)
+    -- Distinct weapon/projectile entity carried in attacked payload (prefab key)
     local weapon = attack_data and attack_data.weapon
     if weapon and weapon ~= attacker then
         local wname = get_distinct_weapon_label(weapon, base_name)
         if wname then
             local w_icon = Attribution.ExtractIconMeta(weapon)
-            return base_name .. "·" .. wname, w_icon or icon_meta
+            return "boss_weapon:" .. base_name .. ":" .. wname, w_icon or icon_meta
         end
     end
 

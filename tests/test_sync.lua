@@ -205,7 +205,7 @@ return function(T)
         T.assert_eq(#master_store._server_store.reports, 1, "master server has 1 report")
         T.assert_eq(#caves_store._server_store.reports, 1, "caves server synced report from master")
         T.assert_eq(#master_store.reports, 1, "player on master received report")
-        T.assert_eq(master_store.reports[1].world_label, "地上", "master report tagged 地上")
+        T.assert_eq(master_store.reports[1].world_type, "master", "master report tagged world_type=master")
 
         -- Fight 2 happens in Caves (Toadstool) while player is still on Master
         current_shard_id, current_is_master = "2", false
@@ -217,7 +217,7 @@ return function(T)
         T.assert_eq(#master_store._server_store.reports, 2, "master server received caves report")
         T.assert_eq(#master_store.reports, 2, "player on master immediately received caves report")
         T.assert_eq(master_store.reports[1].boss_prefab, "toadstool", "newest on master client is toadstool")
-        T.assert_eq(master_store.reports[1].world_label, "地下", "caves report tagged 地下")
+        T.assert_eq(master_store.reports[1].world_type, "caves", "caves report tagged world_type=caves")
 
         -- Player migrates from Master to Caves (client store resets on shard load, then requests sync)
         bus.clients_on_shard["1"]["KU_TEST_1"] = nil

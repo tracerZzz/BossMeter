@@ -7,7 +7,7 @@ return function(T)
 
     -- Valid registrations
     local ok, err = reg:RegisterMetric("damage_total", {
-        name = "总伤害",
+        name = "Total Damage",
         category = "damage",
         unit = "HP",
         aggregation = "sum",
@@ -18,16 +18,16 @@ return function(T)
     T.assert_true(ok, "register damage_total: " .. tostring(err))
 
     local ok2 = reg:RegisterMetric("consumables_used", {
-        name = "食物/药品消耗",
+        name = "Consumables",
         category = "resource",
-        unit = "次",
+        unit = "uses",
         order = 40,
     })
     T.assert_true(ok2, "register consumables_used")
 
     -- Custom external mod metric
     local ok3 = reg:RegisterMetric("mod_elemental_burn", {
-        name = "元素灼烧伤害",
+        name = "Elemental Burn Damage",
         category = "damage",
         unit = "HP",
         order = 15,

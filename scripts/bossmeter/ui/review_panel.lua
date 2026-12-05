@@ -21,19 +21,20 @@ local HistoryQuery = require("bossmeter/core/history_query")
 local Sync = require("bossmeter/net/sync")
 local LineChart = require("bossmeter/ui/charts/line_chart")
 local NativeAssets = require("bossmeter/ui/native_assets")
+local I18n = require("bossmeter/core/i18n")
 
 local HISTORY_PAGE_SIZE = 7
 
 local OUTCOME_STYLE = {
-    victory = { label = "击杀", color = { 1.00, 0.84, 0.32, 1 } },
-    timeout = { label = "脱战", color = { 0.95, 0.58, 0.28, 1 } },
-    despawn = { label = "消失", color = { 0.68, 0.76, 0.86, 1 } },
+    victory = { label_key = "outcome_victory", color = { 1.00, 0.84, 0.32, 1 } },
+    timeout = { label_key = "outcome_timeout", color = { 0.95, 0.58, 0.28, 1 } },
+    despawn = { label_key = "outcome_despawn", color = { 0.68, 0.76, 0.86, 1 } },
 }
 
 local COMBAT_BUFF_ORDER = {
-    { id = "buff_attack",           prefab = "spice_chili",   label = "辣椒粉" },
-    { id = "buff_playerabsorption", prefab = "spice_garlic",  label = "蒜粉" },
-    { id = "buff_electricattack",   prefab = "voltgoatjelly", label = "羊冻" },
+    { id = "buff_attack",           prefab = "spice_chili",   label_key = "buff_chili" },
+    { id = "buff_playerabsorption", prefab = "spice_garlic",  label_key = "buff_garlic" },
+    { id = "buff_electricattack",   prefab = "voltgoatjelly", label_key = "buff_voltgoat" },
 }
 
 local PLAYER_COLOURS = {
@@ -52,8 +53,8 @@ local METRIC_COLUMNS = {
     {
         key = "damage",
         metric_id = "damage_total",
-        label = "总伤害",
-        hover_hdr = "总伤害与占比 · 活跃 DPS\n活跃 DPS = 总伤害 / 有效输出秒数（两次命中间隔 ≤ 5 秒视为连续活跃）\n点击按总伤害切换升序/降序",
+        label = I18n.T("metric_damage_total"),
+        hover_hdr = I18n.T("hdr_damage"),
         tex = "icon_damage.tex",
         tint = { 1.00, 0.86, 0.68, 1 },
         x = -122,
@@ -63,8 +64,8 @@ local METRIC_COLUMNS = {
     {
         key = "taken",
         metric_id = "damage_taken",
-        label = "承受伤害",
-        hover_hdr = "承受伤害\n点击切换升序/降序",
+        label = I18n.T("metric_damage_taken"),
+        hover_hdr = I18n.T("hdr_taken"),
         tex = "icon_health.tex",
         tint = { 0.96, 0.50, 0.46, 1 },
         x = -4,
@@ -75,8 +76,8 @@ local METRIC_COLUMNS = {
     {
         key = "mitigation",
         metric_id = "mitigation",
-        label = "护甲减伤",
-        hover_hdr = "护甲减伤（装备抵消的物理与位面伤害，含格挡与减伤）\n点击切换升序/降序",
+        label = I18n.T("metric_mitigation"),
+        hover_hdr = I18n.T("hdr_mitigation"),
         tex = "icon_armor.tex",
         tint = { 0.62, 0.84, 1.00, 1 },
         x = 90,
@@ -85,8 +86,8 @@ local METRIC_COLUMNS = {
     {
         key = "healing",
         metric_id = "healing_done",
-        label = "治疗/回血",
-        hover_hdr = "治疗/回血\n点击切换升序/降序",
+        label = I18n.T("metric_healing_done"),
+        hover_hdr = I18n.T("hdr_healing"),
         tex = "icon_health.tex",
         tint = { 0.48, 0.94, 0.56, 1 },
         x = 184,
@@ -95,8 +96,8 @@ local METRIC_COLUMNS = {
     {
         key = "deaths",
         metric_id = "deaths",
-        label = "死亡/濒死",
-        hover_hdr = "死亡/濒死次数\n点击切换升序/降序",
+        label = I18n.T("metric_deaths"),
+        hover_hdr = I18n.T("hdr_deaths"),
         atlas = "images/avatars.xml",
         tex = "avatar_ghost_wilson.tex",
         tint = { 0.94, 0.46, 0.44, 1 },
@@ -109,8 +110,8 @@ local METRIC_COLUMNS = {
     {
         key = "consumables",
         metric_id = "consumables_used",
-        label = "食物/药品消耗",
-        hover_hdr = "食物/药品消耗次数\n点击切换升序/降序",
+        label = I18n.T("metric_consumables_used"),
+        hover_hdr = I18n.T("hdr_consumables"),
         tex = "icon_food.tex",
         tint = { 0.94, 0.90, 0.80, 1 },
         x = 354,
@@ -129,12 +130,12 @@ local function format_day_range(report)
     local ed = report and report.end_day
     if sd and ed then
         if sd == ed then
-            return string.format("第 %d 天", sd)
+            return I18n.T("day_single", sd)
         else
-            return string.format("第 %d-%d 天", sd, ed)
+            return I18n.T("day_range", sd, ed)
         end
     elseif sd then
-        return string.format("第 %d 天", sd)
+        return I18n.T("day_single", sd)
     end
     return nil
 end
@@ -536,7 +537,7 @@ local ReviewPanel = Class(Widget, function(self, store)
     self.outcome_txt:SetRegionSize(74, 24)
     self.outcome_txt:SetPosition(-328, banner_y + 9, 0)
 
-    self.boss_title_txt = self:AddChild(Text(HEADERFONT, 22, "BossMeter 战报记录"))
+    self.boss_title_txt = self:AddChild(Text(HEADERFONT, 22, I18n.T("panel_title")))
     self.boss_title_txt:SetHAlign(ANCHOR_MIDDLE)
     self.boss_title_txt:SetRegionSize(500, 28)
     self.boss_title_txt:SetPosition(0, banner_y + 9, 0)
@@ -555,7 +556,7 @@ local ReviewPanel = Class(Widget, function(self, store)
     end, "", { 32, 32 }))
     configure_sized_button(self.list_btn, 32, 32, 1.06)
     self.list_btn:SetPosition(354, banner_y, 0)
-    self.list_btn:SetHoverText("返回战报列表", { offset_y = -30 })
+    self.list_btn:SetHoverText(I18n.T("btn_back_list"), { offset_y = -30 })
     local list_ic = self.list_btn:AddChild(Image("images/scrapbook.xml", "sort1.tex"))
     list_ic:ScaleToSize(19, 19)
     list_ic:SetClickable(false)
@@ -565,7 +566,7 @@ local ReviewPanel = Class(Widget, function(self, store)
     end, "", { 32, 32 }))
     configure_sized_button(self.close_btn, 32, 32, 1.06)
     self.close_btn:SetPosition(396, banner_y, 0)
-    self.close_btn:SetHoverText("关闭面板", { offset_y = -30 })
+    self.close_btn:SetHoverText(I18n.T("btn_close"), { offset_y = -30 })
     self.close_btn:AddChild(create_cross_icon(15, 2.8, { 0.14, 0.10, 0.06, 0.95 }))
 
     self.banner_div = self:AddChild(NativeAssets.CreateDivider(835))
@@ -586,28 +587,28 @@ local ReviewPanel = Class(Widget, function(self, store)
     -- Filterable column headers (Boss, 结果, 游戏天数, 参战人数)
     self.h_filter_headers = {}
     self.h_filter_headers.boss = create_filter_header(
-        self.history_root, "Boss", -324, h_hdr_y, 170, "点击按 Boss 筛选",
+        self.history_root, I18n.T("col_boss"), -324, h_hdr_y, 170, I18n.T("filter_hover_boss"),
         function() self:ToggleFilterDropdown("boss", -310) end
     )
     self.h_filter_headers.outcome = create_filter_header(
-        self.history_root, "结果", -202, h_hdr_y, 70, "点击按战斗结果筛选",
+        self.history_root, I18n.T("col_outcome"), -202, h_hdr_y, 70, I18n.T("filter_hover_outcome"),
         function() self:ToggleFilterDropdown("outcome", -202) end
     )
     self.h_filter_headers.day = create_filter_header(
-        self.history_root, "游戏天数", -114, h_hdr_y, 102, "点击按游戏天数筛选",
+        self.history_root, I18n.T("col_day"), -114, h_hdr_y, 102, I18n.T("filter_hover_day"),
         function() self:ToggleFilterDropdown("day", -114) end
     )
     self.h_filter_headers.player = create_filter_header(
-        self.history_root, "参战人数", 348, h_hdr_y, 122, "点击按参战玩家筛选",
+        self.history_root, I18n.T("col_players"), 348, h_hdr_y, 122, I18n.T("filter_hover_player"),
         function() self:ToggleFilterDropdown("player", 316) end
     )
 
-    -- Static numeric/duration column headers (耗时, 团队总伤, 团队承伤, 团队治疗)
+    -- Static numeric/duration column headers
     local static_h_cols = {
-        { label = "耗时",     x = -26, w = 72 },
-        { label = "团队总伤", x = 56,  w = 90 },
-        { label = "团队承伤", x = 148, w = 90 },
-        { label = "团队治疗", x = 240, w = 90 },
+        { label = I18n.T("col_duration"),   x = -26, w = 72 },
+        { label = I18n.T("col_team_dmg"),   x = 56,  w = 90 },
+        { label = I18n.T("col_team_taken"), x = 148, w = 90 },
+        { label = I18n.T("col_team_heal"),  x = 240, w = 90 },
     }
     for _, col in ipairs(static_h_cols) do
         local t = self.history_root:AddChild(Text(HEADERFONT, 15, col.label))
@@ -623,7 +624,7 @@ local ReviewPanel = Class(Widget, function(self, store)
     -- Bottom Pagination Bar for History List
     local pager_y = -226
 
-    self.h_first_btn = create_page_pill(self.history_root, "首页", 62, 28, "跳至第 1 页", function()
+    self.h_first_btn = create_page_pill(self.history_root, I18n.T("btn_first_page"), 62, 28, I18n.T("btn_first_page_hover"), function()
         self:SetHistoryPage(1)
     end)
     self.h_first_btn:SetPosition(-130, pager_y, 0)
@@ -631,12 +632,12 @@ local ReviewPanel = Class(Widget, function(self, store)
     self.h_prev_btn = self.history_root:AddChild(ImageButton("images/global_redux.xml", "arrow2_left.tex", "arrow2_left_over.tex", "arrow_left_disabled.tex", "arrow2_left_down.tex"))
     configure_sized_button(self.h_prev_btn, 20, 24, 1.10)
     self.h_prev_btn:SetPosition(-74, pager_y, 0)
-    self.h_prev_btn:SetHoverText("上一页", { offset_y = 28 })
+    self.h_prev_btn:SetHoverText(I18n.T("btn_prev_page"), { offset_y = 28 })
     self.h_prev_btn:SetOnClick(function()
         self:SetHistoryPage(self.history_page - 1)
     end)
 
-    self.h_page_txt = self.history_root:AddChild(Text(HEADERFONT, 16, "第 1 / 1 页"))
+    self.h_page_txt = self.history_root:AddChild(Text(HEADERFONT, 16, I18n.T("page_fmt", 1, 1)))
     self.h_page_txt:SetPosition(0, pager_y, 0)
     self.h_page_txt:SetColour(0.94, 0.88, 0.72, 1)
     self.h_page_txt:SetClickable(false)
@@ -644,17 +645,17 @@ local ReviewPanel = Class(Widget, function(self, store)
     self.h_next_btn = self.history_root:AddChild(ImageButton("images/global_redux.xml", "arrow2_right.tex", "arrow2_right_over.tex", "arrow_right_disabled.tex", "arrow2_right_down.tex"))
     configure_sized_button(self.h_next_btn, 20, 24, 1.10)
     self.h_next_btn:SetPosition(74, pager_y, 0)
-    self.h_next_btn:SetHoverText("下一页", { offset_y = 28 })
+    self.h_next_btn:SetHoverText(I18n.T("btn_next_page"), { offset_y = 28 })
     self.h_next_btn:SetOnClick(function()
         self:SetHistoryPage(self.history_page + 1)
     end)
 
-    self.h_last_btn = create_page_pill(self.history_root, "末页", 62, 28, "跳至最后一页", function()
+    self.h_last_btn = create_page_pill(self.history_root, I18n.T("btn_last_page"), 62, 28, I18n.T("btn_last_page_hover"), function()
         self:SetHistoryPage(self.history_total_pages)
     end)
     self.h_last_btn:SetPosition(130, pager_y, 0)
 
-    self.h_reset_filter_btn = create_page_pill(self.history_root, "重置筛选", 90, 28, "清除所有表头筛选条件", function()
+    self.h_reset_filter_btn = create_page_pill(self.history_root, I18n.T("btn_reset_filter"), 90, 28, I18n.T("btn_reset_filter_hover"), function()
         self:CloseFilterDropdown()
         self.history_filters = { boss = nil, outcome = nil, day = nil, player = nil }
         self.history_page = 1
@@ -669,13 +670,13 @@ local ReviewPanel = Class(Widget, function(self, store)
     self.detail_root = self:AddChild(Widget("DetailRoot"))
 
     local mode_y = 169
-    self.overview_tab = create_tab_button(self.detail_root, "战绩总览", 164, 34, function()
+    self.overview_tab = create_tab_button(self.detail_root, I18n.T("tab_overview"), 164, 34, function()
         self.view_mode = "overview"
         self:Refresh()
     end, { font_size = 18 })
     self.overview_tab:SetPosition(-92, mode_y, 0)
 
-    self.charts_tab = create_tab_button(self.detail_root, "时间线", 164, 34, function()
+    self.charts_tab = create_tab_button(self.detail_root, I18n.T("tab_charts"), 164, 34, function()
         self.view_mode = "charts"
         self:Refresh()
     end, { font_size = 18 })
@@ -699,7 +700,7 @@ local ReviewPanel = Class(Widget, function(self, store)
     hdr_bg:SetTint(0.16, 0.14, 0.11, 0.88)
     hdr_bg:SetClickable(false)
 
-    local player_hdr = hdr_container:AddChild(Text(HEADERFONT, 16, "玩家 / 称号"))
+    local player_hdr = hdr_container:AddChild(Text(HEADERFONT, 16, I18n.T("col_player_header")))
     player_hdr:SetHAlign(ANCHOR_LEFT)
     player_hdr:SetRegionSize(185, 24)
     player_hdr:SetPosition(-298, 0, 0)
@@ -722,7 +723,7 @@ local ReviewPanel = Class(Widget, function(self, store)
 
     self.rows_root = self.overview_root:AddChild(Widget("ScoreboardRows"))
 
-    self.view_hint_txt = self.overview_root:AddChild(Text(BODYTEXTFONT, 14, "点击表头图标排序 · 悬停单元格或称号查看明细 · 方向键 ← / → 切换页签"))
+    self.view_hint_txt = self.overview_root:AddChild(Text(BODYTEXTFONT, 14, I18n.T("overview_hint")))
     self.view_hint_txt:SetHAlign(ANCHOR_MIDDLE)
     self.view_hint_txt:SetRegionSize(600, 20)
     self.view_hint_txt:SetPosition(0, -246, 0)
@@ -742,7 +743,7 @@ local ReviewPanel = Class(Widget, function(self, store)
     line_card:SetTint(0.06, 0.05, 0.04, 0.56)
     line_card:SetClickable(false)
 
-    self.chart_title_txt = self.charts_root:AddChild(Text(HEADERFONT, 16, "时间轴趋势"))
+    self.chart_title_txt = self.charts_root:AddChild(Text(HEADERFONT, 16, I18n.T("chart_title_default")))
     self.chart_title_txt:SetHAlign(ANCHOR_LEFT)
     self.chart_title_txt:SetRegionSize(630, 22)
     self.chart_title_txt:SetPosition(78, 120, 0)
@@ -753,7 +754,7 @@ local ReviewPanel = Class(Widget, function(self, store)
     self.line_chart:SetPosition(78, -66, 0)
 
     -- Empty state text
-    self.empty_txt = self:AddChild(Text(HEADERFONT, 24, "尚无 Boss 战记录\n击败 Boss 后将自动生成战报"))
+    self.empty_txt = self:AddChild(Text(HEADERFONT, 24, I18n.T("panel_empty_body")))
     self.empty_txt:SetColour(0.84, 0.80, 0.70, 0.92)
     self.empty_txt:SetPosition(0, -25, 0)
     self.empty_txt:Hide()
@@ -800,10 +801,10 @@ function ReviewPanel:ToggleFilterDropdown(col_key, anchor_x)
 
     self.active_filter_col = col_key
     local opts_bundle = HistoryQuery.GetFilterOptions(reports, NativeAssets.ResolveBossDisplayName)
-    local all_label = (col_key == "boss" and "全部 Boss")
-        or (col_key == "outcome" and "全部结果")
-        or (col_key == "day" and "全部天数")
-        or "全部玩家"
+    local all_label = (col_key == "boss" and I18n.T("filter_all_boss"))
+        or (col_key == "outcome" and I18n.T("filter_all_outcome"))
+        or (col_key == "day" and I18n.T("filter_all_day"))
+        or I18n.T("filter_all_player")
     local raw_list = (col_key == "boss" and opts_bundle.bosses)
         or (col_key == "outcome" and opts_bundle.outcomes)
         or (col_key == "day" and opts_bundle.days)
@@ -998,7 +999,7 @@ function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, so
     local body_top_y = top_y - header_h
     if has_buffs then
         local by = body_top_y - 14
-        local blbl = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 13, "增益:"))
+        local blbl = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 13, I18n.T("tooltip_buff_prefix")))
         blbl:SetHAlign(ANCHOR_LEFT)
         blbl:SetRegionSize(40, 18)
         blbl:SetPosition(-card_w / 2 + 30, by, 0)
@@ -1011,7 +1012,7 @@ function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, so
             bic:SetPosition(bx, by, 0)
             bic:SetClickable(false)
 
-            local bt = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 13, bspec.label))
+            local bt = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 13, I18n.T(bspec.label_key)))
             bt:SetHAlign(ANCHOR_LEFT)
             bt:SetRegionSize(48, 18)
             bt:SetPosition(bx + 34, by, 0)
@@ -1027,7 +1028,7 @@ function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, so
     end
 
     if #sources == 0 then
-        local empty = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 15, has_buffs and "战斗中无额外道具消耗" or "暂无详细来源记录"))
+        local empty = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 15, has_buffs and I18n.T("tooltip_empty_with_buff") or I18n.T("tooltip_empty")))
         empty:SetPosition(0, body_top_y - row_h / 2 - 4, 0)
         empty:SetColour(0.72, 0.70, 0.66, 0.9)
         empty:SetClickable(false)
@@ -1054,7 +1055,8 @@ function ReviewPanel:ShowRichTooltip(owner, ax, ay, title, sources, col_spec, so
             logo:SetPosition(-card_w / 2 + 22, ry, 0)
             logo:SetClickable(false)
 
-            local name_t = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 15, tostring(entry.name)))
+            local disp_name = NativeAssets.ResolveSourceDisplayName(entry.name, icon_meta)
+            local name_t = self.rich_tooltip:AddChild(Text(BODYTEXTFONT, 15, tostring(disp_name)))
             name_t:SetHAlign(ANCHOR_LEFT)
             name_t:SetRegionSize(card_w - 108, 22)
             name_t:SetPosition(-card_w / 2 + 40 + (card_w - 108) / 2, ry, 0)
@@ -1241,8 +1243,8 @@ function ReviewPanel:RefreshHistory(reports)
     -- Update active visual labels on filterable column headers
     if self.h_filter_headers then
         local boss_disp = f.boss and NativeAssets.ResolveBossDisplayName(f.boss, f.boss) or nil
-        local out_disp = f.outcome and (OUTCOME_STYLE[f.outcome] and OUTCOME_STYLE[f.outcome].label or f.outcome) or nil
-        local day_disp = f.day and string.format("第%d天", tonumber(f.day) or 0) or nil
+        local out_disp = f.outcome and I18n.OutcomeLabel(f.outcome) or nil
+        local day_disp = f.day and I18n.T("day_single", tonumber(f.day) or 0) or nil
         self.h_filter_headers.boss:SetFilterState(boss_disp)
         self.h_filter_headers.outcome:SetFilterState(out_disp)
         self.h_filter_headers.day:SetFilterState(day_disp)
@@ -1265,14 +1267,14 @@ function ReviewPanel:RefreshHistory(reports)
 
     if self.meta_txt and self.page_mode == "history" then
         if has_filters then
-            self.meta_txt:SetString(string.format("筛选出 %d / %d 场（上限 %d 场）· 点击任意场次查看详细战报", page_data.total_items, total_all, cur_limit))
+            self.meta_txt:SetString(I18n.T("history_meta_filtered", page_data.total_items, total_all, cur_limit))
         else
-            self.meta_txt:SetString(string.format("已存 %d / %d 场（超出自动淘汰最早记录）· 点击表头漏斗可筛选", total_all, cur_limit))
+            self.meta_txt:SetString(I18n.T("history_meta_all", total_all, cur_limit))
         end
     end
 
     if self.h_page_txt then
-        self.h_page_txt:SetString(string.format("第 %d / %d 页", page_data.page, page_data.total_pages))
+        self.h_page_txt:SetString(I18n.T("page_fmt", page_data.page, page_data.total_pages))
     end
     local can_prev = page_data.page > 1
     local can_next = page_data.page < page_data.total_pages
@@ -1286,7 +1288,7 @@ function ReviewPanel:RefreshHistory(reports)
     end
 
     if #page_data.items == 0 then
-        local empty = self.history_rows_root:AddChild(Text(BODYTEXTFONT, 20, "未找到符合当前筛选条件的 Boss 战记录"))
+        local empty = self.history_rows_root:AddChild(Text(BODYTEXTFONT, 20, I18n.T("history_no_match")))
         empty:SetPosition(0, -25, 0)
         empty:SetColour(0.76, 0.72, 0.66, 0.92)
         empty:SetClickable(false)
@@ -1343,7 +1345,7 @@ function ReviewPanel:RefreshHistory(reports)
         name_txt:SetClickable(false)
 
         local ostyle = OUTCOME_STYLE[r.outcome] or { label = tostring(r.outcome), color = { 0.9, 0.9, 0.9, 1 } }
-        local out_txt = row:AddChild(Text(HEADERFONT, 15, ostyle.label))
+        local out_txt = row:AddChild(Text(HEADERFONT, 15, I18n.OutcomeLabel(r.outcome)))
         out_txt:SetPosition(-202, 0, 0)
         out_txt:SetColour(ostyle.color[1], ostyle.color[2], ostyle.color[3], 1)
         out_txt:SetClickable(false)
@@ -1379,7 +1381,7 @@ function ReviewPanel:RefreshHistory(reports)
 
         local pcnt = 0
         for _ in pairs(r.players or {}) do pcnt = pcnt + 1 end
-        local p_txt = row:AddChild(Text(BODYTEXTFONT, 15, tostring(pcnt) .. " 人"))
+        local p_txt = row:AddChild(Text(BODYTEXTFONT, 15, I18n.T("player_count_fmt", pcnt)))
         p_txt:SetPosition(348, 0, 0)
         p_txt:SetColour(0.82, 0.86, 0.90, 1)
         p_txt:SetClickable(false)
@@ -1398,7 +1400,7 @@ function ReviewPanel:RefreshOverview(report)
 
     local players = self:BuildSortedPlayers(report, self.sort_key, self.sort_desc)
     if #players == 0 then
-        local empty = self.rows_root:AddChild(Text(BODYTEXTFONT, 20, "本场暂无玩家数据"))
+        local empty = self.rows_root:AddChild(Text(BODYTEXTFONT, 20, I18n.T("no_player_data")))
         empty:SetPosition(0, -40, 0)
         empty:SetColour(0.75, 0.72, 0.68, 0.9)
         return
@@ -1493,7 +1495,7 @@ function ReviewPanel:RefreshOverview(report)
         for _, col in ipairs(METRIC_COLUMNS) do
             local val = p[col.key] or 0
             local src_list = get_top_sources_list(report, col.metric_id, p.pid, 6)
-            local tooltip_title = string.format("【%s】%s", tostring(p.name), col.label)
+            local tooltip_title = I18n.T("tooltip_title_fmt", tostring(p.name), col.label)
 
             local cell_btn = row:AddChild(ImageButton("images/global.xml", "square.tex"))
             configure_sized_button(cell_btn, col.w - 4, row_h - 5, 1.0)
@@ -1521,7 +1523,7 @@ function ReviewPanel:RefreshOverview(report)
                 dmg_txt:SetColour(0.98, 0.84, 0.72, 1)
                 dmg_txt:SetClickable(false)
 
-                local dps_str = adps > 0 and string.format("活跃 DPS: %s/s", format_num(adps)) or "活跃 DPS: -"
+                local dps_str = adps > 0 and I18n.T("active_dps_fmt", format_num(adps)) or I18n.T("active_dps_none")
                 local dps_txt = cell_btn:AddChild(Text(BODYTEXTFONT, 12, dps_str))
                 dps_txt:SetPosition(0, -2, 0)
                 dps_txt:SetColour(0.86, 0.78, 0.56, 0.92)
@@ -1643,7 +1645,7 @@ function ReviewPanel:RefreshCharts(report)
     end
 
     if self.chart_title_txt then
-        self.chart_title_txt:SetString(string.format("%s · 游戏时间线（↑/↓ 切换指标 · 点击玩家显隐 · 悬停查看详情）", selected.label))
+        self.chart_title_txt:SetString(I18n.T("chart_title_fmt", selected.label))
     end
 
     local mdata = report.metrics and report.metrics[selected.id]
@@ -1690,7 +1692,7 @@ function ReviewPanel:RefreshCharts(report)
             color = color_by_pid[item.pid] or PLAYER_COLOURS[((idx - 1) % #PLAYER_COLOURS) + 1],
         })
     end
-    self.line_chart:SetData(series_list, report.duration, time_meta, selected.unit, report.pause_gaps)
+    self.line_chart:SetData(series_list, report.duration, time_meta, selected.unit, report.pause_gaps, report.bucket_seconds)
 end
 
 function ReviewPanel:Refresh()
@@ -1707,11 +1709,11 @@ function ReviewPanel:Refresh()
         self.boss_title_txt:SetHAlign(ANCHOR_MIDDLE)
         self.boss_title_txt:SetRegionSize(500, 28)
         self.boss_title_txt:SetPosition(0, 231, 0)
-        self.boss_title_txt:SetString("BossMeter 战报记录")
+        self.boss_title_txt:SetString(I18n.T("panel_title"))
         self.meta_txt:SetHAlign(ANCHOR_MIDDLE)
         self.meta_txt:SetRegionSize(620, 20)
         self.meta_txt:SetPosition(0, 210, 0)
-        self.meta_txt:SetString("暂无历史记录")
+        self.meta_txt:SetString(I18n.T("panel_empty_meta"))
         self.list_btn:Hide()
         self.history_root:Hide()
         self.detail_root:Hide()
@@ -1727,7 +1729,7 @@ function ReviewPanel:Refresh()
         self.boss_title_txt:SetHAlign(ANCHOR_MIDDLE)
         self.boss_title_txt:SetRegionSize(500, 28)
         self.boss_title_txt:SetPosition(0, 231, 0)
-        self.boss_title_txt:SetString("BossMeter 战报历史列表")
+        self.boss_title_txt:SetString(I18n.T("panel_history_title"))
         self.meta_txt:SetHAlign(ANCHOR_MIDDLE)
         self.meta_txt:SetRegionSize(620, 20)
         self.meta_txt:SetPosition(0, 210, 0)
@@ -1755,8 +1757,8 @@ function ReviewPanel:Refresh()
     local boss_display = NativeAssets.ResolveBossDisplayName(report.boss_prefab, report.boss_name)
     self.boss_badge:SetBoss(report.boss_prefab)
 
-    local ostyle = OUTCOME_STYLE[report.outcome] or { label = tostring(report.outcome), color = { 0.9, 0.9, 0.9, 1 } }
-    self.outcome_txt:SetString("[" .. ostyle.label .. "]")
+    local ostyle = OUTCOME_STYLE[report.outcome] or { color = { 0.9, 0.9, 0.9, 1 } }
+    self.outcome_txt:SetString("[" .. I18n.OutcomeLabel(report.outcome) .. "]")
     self.outcome_txt:SetColour(ostyle.color[1], ostyle.color[2], ostyle.color[3], ostyle.color[4])
     self.boss_title_txt:SetHAlign(ANCHOR_LEFT)
     self.boss_title_txt:SetRegionSize(440, 28)
@@ -1768,8 +1770,9 @@ function ReviewPanel:Refresh()
     for _ in pairs(report.players or {}) do player_cnt = player_cnt + 1 end
     local day_str = format_day_range(report)
     local meta_parts = {}
-    if type(report.world_label) == "string" and report.world_label ~= "" then
-        table.insert(meta_parts, report.world_label)
+    local wlabel = I18n.WorldLabel(report.world_type, report.world_label)
+    if wlabel ~= "" then
+        table.insert(meta_parts, wlabel)
     end
     if day_str then
         table.insert(meta_parts, day_str)
@@ -1778,7 +1781,7 @@ function ReviewPanel:Refresh()
     self.meta_txt:SetHAlign(ANCHOR_LEFT)
     self.meta_txt:SetRegionSize(560, 20)
     self.meta_txt:SetPosition(-86, 210, 0)
-    self.meta_txt:SetString(string.format("%s耗时 %s   ·   团队总伤 %s   ·   参战 %d 人",
+    self.meta_txt:SetString(I18n.T("detail_meta",
         meta_prefix, format_duration(report.duration), format_num(team_dmg), player_cnt))
 
     if self.view_mode == "overview" then

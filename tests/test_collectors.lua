@@ -72,9 +72,9 @@ return function(T)
     rawset(_G, "TheWorld", { state = { cycles = 11, time = 0.25 } })
     rawset(_G, "STRINGS", {
         NAMES = {
-            PIEROGI = "波兰水饺",
-            BANDAGE = "蜂蜜药膏",
-            DEERCLOPS = "独眼巨鹿",
+            PIEROGI = "Pierogi",
+            BANDAGE = "Honey Poultice",
+            DEERCLOPS = "Deerclops",
         },
     })
 
@@ -92,7 +92,7 @@ return function(T)
         local boss = make_entity({
             GUID = 5001,
             prefab = "deerclops",
-            name = "独眼巨鹿",
+            name = "Deerclops",
             tags = { epic = true },
             components = {
                 health = { maxhealth = 4000, currenthealth = 4000 },
@@ -198,8 +198,8 @@ return function(T)
             ResourceCollector.AttachPlayer(p, collector)
         end
 
-        local hambat = make_entity({ GUID = 9001, prefab = "hambat", name = "火腿棒" })
-        local darksword = make_entity({ GUID = 9002, prefab = "nightsword", name = "暗影剑" })
+        local hambat = make_entity({ GUID = 9001, prefab = "hambat", name = "Ham Bat" })
+        local darksword = make_entity({ GUID = 9002, prefab = "nightsword", name = "Dark Sword" })
 
         -- 1. First hit weapon attribution & weapon swap accuracy (healthdelta fires before attacked)
         now = 100.0
@@ -222,7 +222,7 @@ return function(T)
         local arrow = make_entity({
             GUID = 9003,
             prefab = "blowdart_pipe",
-            name = "吹箭",
+            name = "Blow Dart",
             components = { projectile = { owner = p2 } },
         })
         T.assert_eq(Attribution.ResolvePlayer(arrow), p2, "projectile resolves to owner player")
@@ -249,7 +249,7 @@ return function(T)
         local helmet = make_entity({
             GUID = 9101,
             prefab = "footballhat",
-            name = "橄榄球头盔",
+            name = "Football Helmet",
             components = {
                 inventoryitem = { owner = p1 },
                 armor = {
@@ -269,7 +269,7 @@ return function(T)
         local indestructible_armor = make_entity({
             GUID = 9102,
             prefab = "armor_voidcloth",
-            name = "虚空风帽",
+            name = "Void Cowl",
             components = {
                 inventoryitem = { owner = p1 },
                 armor = {
@@ -309,7 +309,7 @@ return function(T)
         local bandage = make_entity({
             GUID = 9201,
             prefab = "bandage",
-            name = "蜂蜜药膏",
+            name = "Honey Poultice",
             components = {
                 healer = {
                     Heal = function(self, target, doer)
@@ -336,7 +336,7 @@ return function(T)
         local failed_salve = make_entity({
             GUID = 9202,
             prefab = "healingsalve",
-            name = "治疗药膏",
+            name = "Healing Salve",
             components = {
                 healer = { Heal = function() return false end },
             },
@@ -390,43 +390,43 @@ return function(T)
             T.assert_true(summary.metrics[mid] and summary.metrics[mid].series ~= nil, "all 6 core metrics record timeseries: " .. mid)
         end
 
-        -- Assertions for all 6 metrics
+        -- Assertions for all 6 metrics (language-neutral prefab / semantic keys)
         local dmg = summary.metrics["damage_total"]
         T.assert_near(dmg.totals["KU_P1"], 59.5 + 68.0 + 20.0 + 20.0, 1e-4, "damage_total clamps overkill and sums accurately")
-        T.assert_near(dmg.sources["KU_P1"]["火腿棒"], 59.5, 1e-4, "first hit attributed to hambat")
-        T.assert_near(dmg.sources["KU_P1"]["暗影剑"], 88.0, 1e-4, "weapon swap + clamped killing blow attributed to darksword")
-        T.assert_near(dmg.sources["KU_P1"]["火焰"], 20.0, 1e-4, "fire damage localized and not misattributed to weapon")
+        T.assert_near(dmg.sources["KU_P1"]["hambat"], 59.5, 1e-4, "first hit attributed to hambat")
+        T.assert_near(dmg.sources["KU_P1"]["nightsword"], 88.0, 1e-4, "weapon swap + clamped killing blow attributed to nightsword")
+        T.assert_near(dmg.sources["KU_P1"]["fire"], 20.0, 1e-4, "fire damage stored as neutral key and not misattributed to weapon")
 
         local taken = summary.metrics["damage_taken"]
         T.assert_near(taken.totals["KU_P1"], 25.0, 1e-4, "damage_taken uses damageresolved (15) + fire (10), ignores redirect (0) and no double count")
-        T.assert_near(taken.sources["KU_P1"]["独眼巨鹿"], 15.0, 1e-4, "combat damage_taken attributed to boss")
-        T.assert_near(taken.sources["KU_P1"]["火焰"], 10.0, 1e-4, "non-combat fire damage_taken attributed to fire")
+        T.assert_near(taken.sources["KU_P1"]["deerclops"], 15.0, 1e-4, "combat damage_taken attributed to boss prefab")
+        T.assert_near(taken.sources["KU_P1"]["fire"], 10.0, 1e-4, "non-combat fire damage_taken attributed to fire")
 
         local deaths = summary.metrics["deaths"]
         T.assert_eq(deaths.totals["KU_P1"], 1, "deaths recorded")
-        T.assert_eq(deaths.sources["KU_P1"]["独眼巨鹿"], 1, "death source attributed to boss")
+        T.assert_eq(deaths.sources["KU_P1"]["deerclops"], 1, "death source attributed to boss prefab")
 
         local heal = summary.metrics["healing_done"]
         T.assert_near(heal.totals["KU_P2"], 25.0, 1e-4, "teammate healing attributed to doer (P2) and clamped against overheal")
         T.assert_eq(heal.totals["KU_P1"], nil, "full-HP overheal pierogi records 0 healing")
-        T.assert_near(heal.sources["KU_P2"]["蜂蜜药膏"], 25.0, 1e-4, "healing source from healer item")
+        T.assert_near(heal.sources["KU_P2"]["bandage"], 25.0, 1e-4, "healing source from healer item prefab")
 
         local mit = summary.metrics["mitigation"]
         T.assert_eq(summary.metric_defs["mitigation"].category, "survival", "mitigation is categorized under survival")
         T.assert_near(mit.totals["KU_P1"], 70.0, 1e-4, "mitigation captures physical (60) + planar (10) absorption")
-        T.assert_near(mit.sources["KU_P1"]["橄榄球头盔"], 70.0, 1e-4, "mitigation attributed to equipped armor")
+        T.assert_near(mit.sources["KU_P1"]["footballhat"], 70.0, 1e-4, "mitigation attributed to equipped armor prefab")
 
         local cons = summary.metrics["consumables_used"]
         T.assert_eq(cons.totals["KU_P2"], 1, "successful Healer:Heal counts as consumable for doer, failed heal ignored")
-        T.assert_eq(cons.sources["KU_P2"]["蜂蜜药膏"], 1, "healer consumable source name")
+        T.assert_eq(cons.sources["KU_P2"]["bandage"], 1, "healer consumable source prefab")
         T.assert_eq(cons.totals["KU_P1"], 1, "oneat counts as consumable")
-        T.assert_eq(cons.sources["KU_P1"]["波兰水饺"], 1, "food prefab localized via STRINGS.NAMES")
+        T.assert_eq(cons.sources["KU_P1"]["pierogi"], 1, "food stored as neutral prefab key")
 
         -- 9. Generic Boss-agnostic damage_taken breakdown (GroundPounder, DoFireDamage, weapons, stimuli, SG semantics) + Mod icon metadata
         local dfly = make_entity({
             GUID = 6001,
             prefab = "dragonfly",
-            name = "龙蝇",
+            name = "Dragonfly",
             tags = { epic = true },
             components = {
                 health = { maxhealth = 27500, currenthealth = 27500, IsDead = function(s) return s.currenthealth <= 0 end },
@@ -476,13 +476,13 @@ return function(T)
         local mod_sword = make_entity({
             GUID = 9901,
             prefab = "custom_flame_blade",
-            name = "烈焰魔剑",
+            name = "Flame Blade",
             components = {
                 inventoryitem = { atlasname = "images/mod_weapons.xml", imagename = "flame_blade" },
             },
         })
-        local lavae = make_entity({ GUID = 6002, prefab = "lavae", name = "岩浆虫" })
-        lavae.sg = { currentstate = { name = "attack" } } -- Non-epic minion should stay clean ("岩浆虫")
+        local lavae = make_entity({ GUID = 6002, prefab = "lavae", name = "Lavae" })
+        lavae.sg = { currentstate = { name = "attack" } } -- Non-epic minion should stay clean ("lavae")
 
         now = 200.0
         dfly.components.combat:GetAttacked_Internal(p1, 100, mod_sword)
@@ -505,23 +505,23 @@ return function(T)
 
         local df_summary = collector:EndBossSession(6001, 210.0, "victory")
         local df_taken = df_summary.metrics["damage_taken"].sources["KU_P1"]
-        T.assert_near(df_taken["龙蝇"], 15.0 + 30.0 + 40.0, 1e-4, "dragonfly attacks stay on official boss name without fabricated move suffixes")
-        T.assert_near(df_taken["火焰"], 5.0, 1e-4, "fire damage unified under official fire label without doer prefix")
-        T.assert_near(df_taken["岩浆虫"], 12.0, 1e-4, "minion stays clean")
-        T.assert_near(df_taken["黑暗"], 14.0, 1e-4, "attackerless darkness attack attributed to darkness")
-        T.assert_near(df_taken["闪电"], 8.0, 1e-4, "lightning healthdelta attributed to lightning")
+        T.assert_near(df_taken["dragonfly"], 15.0 + 30.0 + 40.0, 1e-4, "dragonfly attacks stay on boss prefab without fabricated move suffixes")
+        T.assert_near(df_taken["fire"], 5.0, 1e-4, "fire damage unified under neutral fire key without doer prefix")
+        T.assert_near(df_taken["lavae"], 12.0, 1e-4, "minion stays clean")
+        T.assert_near(df_taken["darkness"], 14.0, 1e-4, "attackerless darkness attack attributed to darkness")
+        T.assert_near(df_taken["lightning"], 8.0, 1e-4, "lightning healthdelta attributed to lightning")
 
-        T.assert_eq(df_summary.source_icons["烈焰魔剑"].atlas, "images/mod_weapons.xml", "mod item atlasname recorded in source_icons")
-        T.assert_eq(df_summary.source_icons["烈焰魔剑"].image, "flame_blade", "mod item imagename recorded in source_icons")
-        T.assert_eq(df_summary.source_icons["龙蝇"].prefab, "dragonfly", "boss carries boss prefab icon meta")
-        T.assert_eq(df_summary.source_icons["火焰"].tex, "icon_burnable.tex", "fire damage carries burnable icon meta")
-        T.assert_eq(df_summary.source_icons["黑暗"].tex, "icon_sanity.tex", "darkness carries sanity icon meta")
+        T.assert_eq(df_summary.source_icons["custom_flame_blade"].atlas, "images/mod_weapons.xml", "mod item atlasname recorded in source_icons")
+        T.assert_eq(df_summary.source_icons["custom_flame_blade"].image, "flame_blade", "mod item imagename recorded in source_icons")
+        T.assert_eq(df_summary.source_icons["dragonfly"].prefab, "dragonfly", "boss carries boss prefab icon meta")
+        T.assert_eq(df_summary.source_icons["fire"].tex, "icon_burnable.tex", "fire damage carries burnable icon meta")
+        T.assert_eq(df_summary.source_icons["darkness"].tex, "icon_sanity.tex", "darkness carries sanity icon meta")
 
         -- 10. Arbitrary unknown Mod Boss: zero per-Boss config required
         local mod_boss = make_entity({
             GUID = 7001,
             prefab = "mod_void_titan",
-            name = "虚空巨像",
+            name = "Void Titan",
             tags = { epic = true },
             components = {
                 health = { maxhealth = 10000, currenthealth = 10000, IsDead = function(s) return s.currenthealth <= 0 end },
@@ -543,7 +543,7 @@ return function(T)
         local boss_spear = make_entity({
             GUID = 7002,
             prefab = "mod_void_spear",
-            name = "虚空长枪",
+            name = "Void Spear",
             components = { inventoryitem = { atlasname = "images/void.xml", imagename = "void_spear" } },
         })
 
@@ -573,9 +573,9 @@ return function(T)
 
         local mb_summary = collector:EndBossSession(7001, 310.0, "victory")
         local mb_taken = mb_summary.metrics["damage_taken"].sources["KU_P1"]
-        T.assert_near(mb_taken["虚空巨像"], 25.0 + 10.0 + 11.0 + 12.0 + 13.0 + 14.0 + 17.0, 1e-4, "mod boss attacks stay on official boss name without fabricated suffixes")
-        T.assert_near(mb_taken["虚空巨像·虚空长枪"], 16.0, 1e-4, "distinct named boss weapon classified with weapon name")
-        T.assert_eq(mb_summary.source_icons["虚空巨像·虚空长枪"].atlas, "images/void.xml", "boss weapon icon meta preserved")
+        T.assert_near(mb_taken["mod_void_titan"], 25.0 + 10.0 + 11.0 + 12.0 + 13.0 + 14.0 + 17.0, 1e-4, "mod boss attacks stay on boss prefab without fabricated suffixes")
+        T.assert_near(mb_taken["boss_weapon:mod_void_titan:mod_void_spear"], 16.0, 1e-4, "distinct named boss weapon classified as composite boss_weapon key")
+        T.assert_eq(mb_summary.source_icons["boss_weapon:mod_void_titan:mod_void_spear"].atlas, "images/void.xml", "boss weapon icon meta preserved")
     end)
 
     rawset(_G, "GetTime", orig_get_time)

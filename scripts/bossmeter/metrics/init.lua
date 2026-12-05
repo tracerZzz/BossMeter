@@ -6,6 +6,7 @@ local DamageCollector = require("bossmeter/metrics/damage")
 local SurvivalCollector = require("bossmeter/metrics/survival")
 local SupportCollector = require("bossmeter/metrics/support")
 local ResourceCollector = require("bossmeter/metrics/resource")
+local I18n = require("bossmeter/core/i18n")
 
 local MetricsInit = {}
 
@@ -13,70 +14,70 @@ local MetricsInit = {}
 function MetricsInit.RegisterBuiltins(collector)
     -- 1. Damage Output
     collector:RegisterMetric("damage_total", {
-        name = "总伤害",
+        name = I18n.T("metric_damage_total"),
         category = "damage",
         unit = "HP",
         aggregation = "sum",
         chart_type = "bar",
         track_timeseries = true,
         order = 10,
-        description = "对 Boss 造成的总伤害量及每秒 DPS 趋势",
+        description = "Total damage dealt to Boss",
     })
 
     -- 2. Survival / Damage Taken
     collector:RegisterMetric("damage_taken", {
-        name = "承受伤害",
+        name = I18n.T("metric_damage_taken"),
         category = "survival",
         unit = "HP",
         aggregation = "sum",
         chart_type = "bar",
         track_timeseries = true,
         order = 10,
-        description = "在 Boss 战期间受到的伤害总量",
+        description = "Total damage taken during Boss fight",
     })
     collector:RegisterMetric("mitigation", {
-        name = "护甲减伤",
+        name = I18n.T("metric_mitigation"),
         category = "survival",
         unit = "HP",
         aggregation = "sum",
         chart_type = "bar",
         track_timeseries = true,
         order = 15,
-        description = "Boss 战期间通过护甲吸收/抵消的伤害量",
+        description = "Damage absorbed by armor and mounts",
     })
     collector:RegisterMetric("deaths", {
-        name = "死亡/濒死",
+        name = I18n.T("metric_deaths"),
         category = "survival",
-        unit = "次",
+        unit = I18n.T("unit_count"),
         aggregation = "sum",
         chart_type = "bar",
         track_timeseries = true,
         order = 20,
-        description = "Boss 战期间的死亡次数",
+        description = "Deaths during Boss fight",
     })
 
     -- 3. Support / Healing
     collector:RegisterMetric("healing_done", {
-        name = "治疗/回血",
+        name = I18n.T("metric_healing_done"),
         category = "support",
         unit = "HP",
         aggregation = "sum",
         chart_type = "bar",
         track_timeseries = true,
         order = 10,
-        description = "Boss 战期间通过药品、食物或技能恢复的生命值",
+        description = "Effective healing applied during Boss fight",
     })
 
     -- 4. Resource Consumption
     collector:RegisterMetric("consumables_used", {
-        name = "食物/药品消耗",
+        name = I18n.T("metric_consumables_used"),
         category = "resource",
-        unit = "次",
+        unit = I18n.T("unit_count"),
         aggregation = "sum",
         chart_type = "bar",
         track_timeseries = true,
         order = 20,
-        description = "Boss 战期间消耗的食物与治疗道具次数",
+        description = "Food and healing items consumed during Boss fight",
     })
 end
 

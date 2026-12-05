@@ -34,7 +34,7 @@ local function snapshot_defenders(inventory, attacker, weapon)
                 and item.components.resistance.ShouldResistDamage
                 and item.components.resistance:ShouldResistDamage() then
                 return { {
-                    name = Attribution.GetSourceName(item, "护甲"),
+                    name = Attribution.GetSourceName(item, "src_armor"),
                     icon = Attribution.ExtractIconMeta(item),
                     weight = 1,
                 } }, 1
@@ -43,7 +43,7 @@ local function snapshot_defenders(inventory, attacker, weapon)
                 local absorb = item.components.armor:GetAbsorption(attacker, weapon)
                 if type(absorb) == "number" and absorb > 0 then
                     table.insert(defenders, {
-                        name = Attribution.GetSourceName(item, "护甲"),
+                        name = Attribution.GetSourceName(item, "src_armor"),
                         icon = Attribution.ExtractIconMeta(item),
                         weight = absorb,
                     })
@@ -78,7 +78,7 @@ function SupportCollector.RecordMitigation(player, collector, absorbed, defender
             end
         end
     else
-        local src = (type(defenders) == "string" and defenders ~= "") and defenders or "护甲"
+        local src = (type(defenders) == "string" and defenders ~= "") and defenders or "src_armor"
         collector:Record("mitigation", boss_id, pid, pname, absorbed, src, ts, pprefab, NON_RENEWING_OPTS)
     end
     return true
@@ -135,7 +135,7 @@ function SupportCollector.AttachPlayer(player, collector)
             or Attribution.ResolvePlayer(data.afflicter)
             or inst
         local pid, pname, pprefab = Attribution.GetPlayerInfo(healer)
-        local src = inst._bossmeter_heal_source or Attribution.GetSourceName(data.cause, "治疗恢复")
+        local src = inst._bossmeter_heal_source or Attribution.GetSourceName(data.cause, "src_heal")
         local icon_meta = inst._bossmeter_heal_icon
         if not icon_meta and type(data.cause) == "string" and data.cause ~= "" then
             icon_meta = { prefab = data.cause }

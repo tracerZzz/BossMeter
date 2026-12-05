@@ -5,14 +5,18 @@ local Collector = require("bossmeter/core/collector")
 local MetricsInit = require("bossmeter/metrics/init")
 local Sync = require("bossmeter/net/sync")
 local MockData = require("bossmeter/core/mock_data")
+local I18n = require("bossmeter/core/i18n")
 
 local config = {
+    language = GetModConfigData("language") or "auto",
     hud_indicator = GetModConfigData("hud_indicator") ~= false,
     toggle_key = GetModConfigData("toggle_key") or "KEY_K",
     hud_position = GetModConfigData("hud_position") or "top_right",
     history_limit = GetModConfigData("history_limit") or 50,
     combat_timeout = GetModConfigData("combat_timeout") or 30,
 }
+
+I18n.SetLanguage(config.language)
 
 -- Initialize core collector & built-in metrics
 local collector = Collector.New()

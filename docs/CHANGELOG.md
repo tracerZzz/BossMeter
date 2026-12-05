@@ -4,8 +4,13 @@
 
 ---
 
-## [Unreleased] - 总览表格交互重做、排序滚动、高光称号与暂隐 DPS
+## [Unreleased] - 完整国际化（zh/en）、5 秒分桶压缩与体验打磨
 
+- **完整中英文国际化与零硬编码清理**（`core/i18n.lua` / `modinfo.lua` / `modmain.lua` / `metrics/*.lua` / `ui/*.lua` / `core/*.lua` / `tests/`）：
+  - 新增 `scripts/bossmeter/core/i18n.lua` 与 `modinfo.lua` `language` 配置项（`auto` 自动跟随客户端语言 / `zh` / `en`）。
+  - 服务端数据采集层全面改为语言无关：所有 Boss、武器、护甲、食物、随从、坐骑与 Boss 武器统一存官方 `prefab`、复合键（`mount:<mount>:<saddle>`、`boss_weapon:<boss>:<weapon>`）或语义键（`fire`、`darkness`、`lightning`、`src_*`），彻底移除服务端 `STRINGS.NAMES` 查找、静态 `CAUSE_LABELS` / `SOURCE_ALIASES` / `world_label` 等硬编码中文，并由客户端实时按官方 `STRINGS.NAMES` 渲染实体显示名，实现跨语言联机无缝显示。
+  - 全部 UI 文案、奖项、表头、提示与聊天播报均走 `I18n.T`，单测补齐 `tests/test_i18n.lua` 并清理全部测试文件中的硬编码中文断言（312/312 通过）。
+- **5 秒分桶序列压缩与全零曲线省略**（`core/session.lua` / `ui/charts/line_chart.lua` / `ui/review_panel.lua` / `net/sync.lua`）：结算时先按 1 秒分辨率计算 `active_dps`，再对时长 >= 6 秒的战斗将 `series` 降采样为 5 秒分桶（`bucket_seconds = 5`）并省略全零玩家曲线，长战战报体积减少 50%–80%。
 - **移除冗余指标「护甲耐久损耗 (`armor_loss`)」**（`metrics/init.lua` / `metrics/resource.lua` / `awards.lua` / `review_panel.lua` / `mock_data.lua` / `tests/`）：鉴于常规护甲耐久消耗与「护甲减伤 (`mitigation`)」高度重合且后者更统一（HP 量纲且覆盖格挡与位面/阵营减伤），移除 `armor_loss` 采集钩子、指标注册及「碎甲狂魔」称号；战绩总览与时间线精简为 6 项核心指标并重新均匀分配列宽，同时在「护甲减伤」表头悬停提示中补充口径说明。
 - **地上/地下战报统一汇总与跨分片同步**（`session.lua` / `sync.lua` / `modmain.lua` / `review_panel.lua` / `test_sync.lua`）：
   - 为每条战报生成全局唯一 `report_id` 与来源世界元信息（`shard_id` / `world_type` / `world_label`「地上 / 地下」），并在详情副标题中展示来源世界。

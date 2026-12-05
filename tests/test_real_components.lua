@@ -88,7 +88,7 @@ return function(T)
         -- =====================================================================
         local p1 = spawn_player("KU_REAL_1", "Wilson", "wilson", 0, 0)
         local p2 = spawn_player("KU_REAL_2", "Wolfgang", "wolfgang", 1, 0)
-        local boss = spawn_boss("deerclops", "独眼巨鹿", 200, 100)
+        local boss = spawn_boss("deerclops", "Deerclops", 200, 100)
 
         local hambat = spawn_weapon("hambat", 60)
         local darksword = spawn_weapon("darksword", 90)
@@ -172,14 +172,14 @@ return function(T)
         -- Verify damage_total: 60 (hambat) + 90 (darksword) + 50 (clamped killing blow) = 200
         local dmg_m = rep.metrics["damage_total"]
         T.assert_near(dmg_m.grand_total, 200, 0.01, "total damage equals exact boss max_hp (overkill clamped)")
-        T.assert_near(dmg_m.sources["KU_REAL_1"]["火腿棒"], 60, 0.01, "first hit attributed to hambat")
-        T.assert_near(dmg_m.sources["KU_REAL_1"]["暗影刀"], 140, 0.01, "weapon swap + killing blow attributed to darksword")
+        T.assert_near(dmg_m.sources["KU_REAL_1"]["hambat"], 60, 0.01, "first hit attributed to hambat")
+        T.assert_near(dmg_m.sources["KU_REAL_1"]["darksword"], 140, 0.01, "weapon swap + killing blow attributed to darksword")
 
         -- Verify mitigation & damage_taken on p2 (no double count!)
         local mit_m = rep.metrics["mitigation"]
         T.assert_near(mit_m.totals["KU_REAL_2"], 80, 0.01, "real inventory ApplyDamage recorded 80 mitigation")
-        T.assert_near(mit_m.sources["KU_REAL_2"]["橄榄球头盔"], 40, 0.01, "mitigation split 40 to footballhat")
-        T.assert_near(mit_m.sources["KU_REAL_2"]["木甲"], 40, 0.01, "mitigation split 40 to armorwood")
+        T.assert_near(mit_m.sources["KU_REAL_2"]["footballhat"], 40, 0.01, "mitigation split 40 to footballhat")
+        T.assert_near(mit_m.sources["KU_REAL_2"]["armorwood"], 40, 0.01, "mitigation split 40 to armorwood")
 
         local taken_m = rep.metrics["damage_taken"]
         T.assert_near(taken_m.totals["KU_REAL_2"], 20, 0.01, "p2 damage_taken is 20 (no healthdelta double count)")
@@ -196,7 +196,7 @@ return function(T)
         -- =====================================================================
         -- Test 8: Wanda real OldAger (redirected damage drain + no double count)
         -- =====================================================================
-        local boss2 = spawn_boss("bearger", "熊獾", 300, 50)
+        local boss2 = spawn_boss("bearger", "Bearger", 300, 50)
         local wanda = spawn_player("KU_WANDA", "Wanda", "wanda", 1, 0)
         wanda.components.health:SetMaxHealth(60) -- 60 age-years
         local oldager = wanda:AddComponent("oldager")
@@ -224,11 +224,11 @@ return function(T)
         -- Test 9: Mounted player (Beefalo riding offense + redirected mitigation + Warly food buffs)
         -- =====================================================================
         local rider_p = spawn_player("KU_RIDER", "BeefaloRider", "wilson", 1, 0)
-        local beefalo = shim:SpawnEntity({ prefab = "beefalo", name = "皮弗娄牛", x = 1, z = 0 })
+        local beefalo = shim:SpawnEntity({ prefab = "beefalo", name = "Beefalo", x = 1, z = 0 })
         beefalo:AddComponent("health"):SetMaxHealth(1000)
         local bc = beefalo:AddComponent("combat")
         bc:SetDefaultDamage(50)
-        local war_saddle = shim:SpawnEntity({ prefab = "saddle_war", name = "战争鞍" })
+        local war_saddle = shim:SpawnEntity({ prefab = "saddle_war", name = "War Saddle" })
         war_saddle.components.saddler = { GetBonusDamage = function() return 16 end }
         rider_p.components.rider = {
             IsRiding = function() return true end,
@@ -245,7 +245,7 @@ return function(T)
         T.assert_near(rider_p.components.health.currenthealth, 150, 0.01, "mounted rider took 0 direct HP damage")
         T.assert_near(beefalo.components.health.currenthealth, 950, 0.01, "beefalo absorbed 50 redirected damage")
 
-        -- Mounted player melee-attacks boss2 -> deals 50 + 16 = 66 attributed to "皮弗娄牛 (战争鞍)"
+        -- Mounted player melee-attacks boss2 -> deals 50 + 16 = 66 attributed to "mount:beefalo:saddle_war"
         shim:AdvanceTime(1)
         rider_p.components.combat:DoAttack(boss2)
         T.assert_near(boss2.components.health.currenthealth, 234, 0.01, "mounted melee attack dealt 66 (beefalo 50 + war saddle 16)")
@@ -253,7 +253,7 @@ return function(T)
         -- =====================================================================
         -- Test 10: Real Projectile component attribution (projectile.owner -> player)
         -- =====================================================================
-        local proj_ent = shim:SpawnEntity({ prefab = "blowdart_pipe", name = "吹箭", x = 1, z = 0 })
+        local proj_ent = shim:SpawnEntity({ prefab = "blowdart_pipe", name = "Blow Dart", x = 1, z = 0 })
         local proj = proj_ent:AddComponent("projectile")
         proj.owner = wanda
         proj.attacker = wanda
@@ -293,8 +293,8 @@ return function(T)
         local r_taken = rep2.metrics["damage_taken"].totals["KU_RIDER"] or 0
         T.assert_near(r_taken, 50, 0.01, "rider damage_taken excludes beefalo-redirected hit and includes GroundPounder hit")
         T.assert_near(rep2.metrics["mitigation"].totals["KU_RIDER"], 50, 0.01, "beefalo-redirected 50 damage recorded in rider mitigation")
-        T.assert_near(rep2.metrics["mitigation"].sources["KU_RIDER"]["皮弗娄牛"], 50, 0.01, "mount mitigation source attributed to 皮弗娄牛")
-        T.assert_near(rep2.metrics["damage_total"].sources["KU_RIDER"]["皮弗娄牛 (战争鞍)"], 66, 0.01, "mounted melee attack attributed to 皮弗娄牛 (战争鞍)")
+        T.assert_near(rep2.metrics["mitigation"].sources["KU_RIDER"]["beefalo"], 50, 0.01, "mount mitigation source attributed to beefalo")
+        T.assert_near(rep2.metrics["damage_total"].sources["KU_RIDER"]["mount:beefalo:saddle_war"], 66, 0.01, "mounted melee attack attributed to mount:beefalo:saddle_war")
 
         -- Warly combat buffs recorded on rider_p
         T.assert_true(rep2.player_buffs and rep2.player_buffs["KU_RIDER"] and rep2.player_buffs["KU_RIDER"]["buff_attack"] == true, "Warly buff_attack recorded")
@@ -302,7 +302,7 @@ return function(T)
 
         -- Projectile damage attributed to Wanda (100 + 134 clamped = 234)
         T.assert_near(rep2.metrics["damage_total"].totals["KU_WANDA"], 234, 0.01, "projectile damage attributed to Wanda")
-        T.assert_near(rep2.metrics["damage_total"].sources["KU_WANDA"]["吹箭"], 234, 0.01, "projectile source name attributed to 吹箭")
+        T.assert_near(rep2.metrics["damage_total"].sources["KU_WANDA"]["blowdart_pipe"], 234, 0.01, "projectile source name attributed to blowdart_pipe")
     end)
 
     shim:Teardown()

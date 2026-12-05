@@ -7,7 +7,7 @@ local Sync = require("bossmeter/net/sync")
 return function(T)
     local c = Collector.New()
     c:RegisterMetric("damage_total", {
-        name = "总伤害",
+        name = "Total Damage",
         category = "damage",
         unit = "HP",
         aggregation = "sum",
@@ -16,7 +16,7 @@ return function(T)
         order = 10,
     })
     c:RegisterMetric("healing_done", {
-        name = "治疗量",
+        name = "Healing Done",
         category = "support",
         unit = "HP",
         aggregation = "sum",
@@ -30,16 +30,16 @@ return function(T)
     c:OnSessionEnd(function() ended_count = ended_count + 1 end)
 
     -- Start session (idempotent)
-    local s1 = c:StartBossSession(1001, "deerclops", "独眼巨鹿", 100.0, 4000)
-    local s1_again = c:StartBossSession(1001, "deerclops", "独眼巨鹿", 101.0, 4000)
+    local s1 = c:StartBossSession(1001, "deerclops", "Deerclops", 100.0, 4000)
+    local s1_again = c:StartBossSession(1001, "deerclops", "Deerclops", 101.0, 4000)
     T.assert_eq(s1, s1_again, "StartBossSession is idempotent")
     T.assert_eq(started_count, 1, "OnSessionStart fired once")
 
     -- Record values across seconds and sources
-    T.assert_true(c:Record("damage_total", 1001, "KU_P1", "Wilson", 150, "火腿棒", 100.2, "wilson"))
-    T.assert_true(c:Record("damage_total", 1001, "KU_P1", "Wilson", 50, "阿比盖尔", 102.5, "wilson"))
-    T.assert_true(c:Record("damage_total", 1001, "KU_P2", "Wolfgang", 600, "暗影剑", 103.1, "wolfgang"))
-    T.assert_true(c:Record("healing_done", 1001, "KU_P1", "Wilson", 40, "治疗药膏", 103.5, "wilson"))
+    T.assert_true(c:Record("damage_total", 1001, "KU_P1", "Wilson", 150, "hambat", 100.2, "wilson"))
+    T.assert_true(c:Record("damage_total", 1001, "KU_P1", "Wilson", 50, "abigail", 102.5, "wilson"))
+    T.assert_true(c:Record("damage_total", 1001, "KU_P2", "Wolfgang", 600, "nightsword", 103.1, "wolfgang"))
+    T.assert_true(c:Record("healing_done", 1001, "KU_P1", "Wilson", 40, "healingsalve", 103.5, "wilson"))
 
     -- Invalid value / unregistered metric
     local bad_val = c:Record("damage_total", 1001, "KU_P1", "Wilson", 0 / 0, "x", 104.0)
@@ -59,19 +59,19 @@ return function(T)
     T.assert_eq(dmg.totals["KU_P2"], 600, "P2 total damage is 600")
     T.assert_near(dmg.rates["KU_P2"], 150.0, 1e-4, "P2 DPS is 150")
     T.assert_near(dmg.shares["KU_P1"], 0.25, 1e-4, "P1 share is 25%")
-    T.assert_eq(dmg.sources["KU_P1"]["火腿棒"], 150, "P1 source breakdown")
+    T.assert_eq(dmg.sources["KU_P1"]["hambat"], 150, "P1 source breakdown")
     T.assert_eq(dmg.series["KU_P1"][1], 150, "bucket 1 has 150")
     T.assert_eq(dmg.series["KU_P1"][3], 50, "bucket 3 has 50")
     T.assert_eq(dmg.series["KU_P2"][4], 600, "bucket 4 has 600")
 
     -- Timeout pruning test: non-renewing events don't extend timeout, and end_time == last_activity_time
-    c:StartBossSession(2002, "dragonfly", "龙蝇", 200.0, 27500)
-    c:Record("damage_total", 2002, "KU_P1", "Wilson", 100, "火腿棒", 205.0, "wilson", {
+    c:StartBossSession(2002, "dragonfly", "Dragonfly", 200.0, 27500)
+    c:Record("damage_total", 2002, "KU_P1", "Wilson", 100, "hambat", 205.0, "wilson", {
         touch_activity = true,
         combat_interaction = true,
     })
     -- Non-renewing healing at 225.0 should NOT reset timeout
-    c:Record("healing_done", 2002, "KU_P1", "Wilson", 20, "食物", 225.0, "wilson", {
+    c:Record("healing_done", 2002, "KU_P1", "Wilson", 20, "src_food", 225.0, "wilson", {
         touch_activity = false,
     })
     local pruned_early = c:PruneTimeouts(220.0, 30)
@@ -85,9 +85,9 @@ return function(T)
     -- Attribution range & combat isolation test
     local boss_a = { GUID = 3001, IsValid = function() return true end }
     local boss_b = { GUID = 3002, IsValid = function() return true end }
-    c:StartBossSession(3001, "deerclops", "巨鹿", 300.0, 4000, boss_a)
-    c:StartBossSession(3002, "beequeen", "蜂后", 301.0, 22500, boss_b)
-    c:Record("damage_total", 3001, "KU_P1", "Wilson", 100, "长矛", 302.0, "wilson", {
+    c:StartBossSession(3001, "deerclops", "Deerclops", 300.0, 4000, boss_a)
+    c:StartBossSession(3002, "beequeen", "Bee Queen", 301.0, 22500, boss_b)
+    c:Record("damage_total", 3001, "KU_P1", "Wilson", 100, "spear", 302.0, "wilson", {
         touch_activity = true,
         combat_interaction = true,
     })
@@ -110,12 +110,12 @@ return function(T)
 
     -- Sync multi-boss HUD state & trivial report filtering
     local store = Sync.NewClientStore(5)
-    Sync.SetBossState(store, "start", "巨鹿", 3001)
-    Sync.SetBossState(store, "start", "蜂后", 3002)
-    T.assert_eq(store.active_boss_name, "蜂后", "active_boss_name set on start")
-    Sync.SetBossState(store, "end", "巨鹿", 3001)
+    Sync.SetBossState(store, "start", "Deerclops", 3001)
+    Sync.SetBossState(store, "start", "Bee Queen", 3002)
+    T.assert_eq(store.active_boss_name, "Bee Queen", "active_boss_name set on start")
+    Sync.SetBossState(store, "end", "Deerclops", 3001)
     T.assert_true(store.active_boss_name ~= nil, "ending one boss keeps other active boss HUD")
-    Sync.SetBossState(store, "end", "蜂后", 3002)
+    Sync.SetBossState(store, "end", "Bee Queen", 3002)
     T.assert_eq(store.active_boss_name, nil, "HUD clears only when all bosses end")
 
     T.assert_true(not Sync.ShouldBroadcastReport({
@@ -190,7 +190,8 @@ return function(T)
 
     -- Timeout resume window: pause on timeout, resume if Boss not full HP, exclude gap from duration
     local rc = Collector.New()
-    rc:RegisterMetric("damage_total", { name = "总伤害", category = "damage", unit = "HP", track_timeseries = true })
+    rc:RegisterMetric("damage_total",
+        { name = "Total Damage", category = "damage", unit = "HP", track_timeseries = true })
     local mock_boss = {
         GUID = 999,
         IsValid = function() return true end,
@@ -224,4 +225,30 @@ return function(T)
     T.assert_eq(#ended_after, 1, "finalized after 180s window expires")
     T.assert_eq(ended_after[1].outcome, "timeout", "expired pending finalizes as timeout")
     T.assert_eq(ended_after[1].end_time, 305, "expired pending end_time uses last_activity_time")
+
+    -- 5-second bucket downsampling & omitting all-zero player curves (fights >= 6s)
+    local dc = Collector.New()
+    dc:RegisterMetric("damage_total",
+        { name = "Total Damage", category = "damage", unit = "HP", track_timeseries = true })
+    dc:RegisterMetric("healing_done",
+        { name = "Healing Done", category = "support", unit = "HP", track_timeseries = true })
+    dc:StartBossSession(2001, "beequeen", "Bee Queen", 100, 22500)
+    -- p1 hits at t=100 (s=1), t=102 (s=3), t=108 (s=9); p2 only heals (0 damage)
+    dc:Record("damage_total", 2001, "p1", "Wilson", 100, "hambat", 100)
+    dc:Record("damage_total", 2001, "p1", "Wilson", 200, "hambat", 102)
+    dc:Record("damage_total", 2001, "p1", "Wilson", 300, "hambat", 108)
+    dc:Record("healing_done", 2001, "p2", "Wortox", 50, "wortox_soul", 105)
+    local ds = dc:EndBossSession(2001, 110, "victory")
+    T.assert_eq(ds.bucket_seconds, 5, "fights >= 6s downsample series to 5s buckets")
+    T.assert_eq(#ds.metrics["damage_total"].series["p1"], 2, "10s fight produces 2 five-second buckets")
+    T.assert_eq(ds.metrics["damage_total"].series["p1"][1], 300, "bucket 1 (s=1..5) sums 100 + 200 = 300")
+    T.assert_eq(ds.metrics["damage_total"].series["p1"][2], 300, "bucket 2 (s=6..10) has 300")
+    T.assert_true(ds.metrics["damage_total"].series["p2"] == nil,
+        "all-zero player curve omitted from damage_total.series")
+    T.assert_true(ds.metrics["healing_done"].series["p1"] == nil,
+        "all-zero player curve omitted from healing_done.series")
+    -- Active DPS must still be computed at 1-second resolution: s=1, s=3 (+2=3s), s=9 (gap=6 > 5 -> +1=4s) => 600 / 4 = 150
+    T.assert_eq(ds.metrics["damage_total"].active_seconds["p1"], 4,
+        "active_seconds preserves 1s resolution before downsampling")
+    sert_eq(ds.metrics["damage_total"].active_dps["p1"], 150, "active_dps preserves 1s resolution = 150")
 end

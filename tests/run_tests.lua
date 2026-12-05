@@ -47,6 +47,7 @@ local suites = {
     "test_awards",
     "test_history_query",
     "test_sync",
+    "test_i18n",
     "test_real_components",
     "test_scenarios",
 }

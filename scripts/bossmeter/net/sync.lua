@@ -2,6 +2,7 @@
 -- ModRPC synchronization layer: lightweight BossState heartbeat + chunked post-combat report push.
 
 local Serializer = require("bossmeter/core/serializer")
+local I18n = require("bossmeter/core/i18n")
 
 local Sync = {}
 
@@ -128,7 +129,6 @@ function Sync.BuildSummaryOnly(summary)
         report_id = summary.report_id,
         shard_id = summary.shard_id,
         world_type = summary.world_type,
-        world_label = summary.world_label,
         session_id = summary.session_id,
         boss_id = summary.boss_id,
         boss_prefab = summary.boss_prefab,
@@ -140,6 +140,7 @@ function Sync.BuildSummaryOnly(summary)
         start_day_time = summary.start_day_time,
         end_day = summary.end_day,
         duration = summary.duration,
+        bucket_seconds = summary.bucket_seconds,
         pause_gaps = summary.pause_gaps,
         outcome = summary.outcome,
         players = summary.players,
@@ -266,12 +267,6 @@ function Sync.ShouldBroadcastReport(summary)
     return false
 end
 
-local OUTCOME_LABELS = {
-    victory = "击杀",
-    timeout = "脱战",
-    despawn = "消失",
-}
-
 local function format_duration(sec)
     local s = math.floor(sec or 0)
     return string.format("%02d:%02d", math.floor(s / 60), s % 60)
@@ -330,16 +325,14 @@ local function ensure_report_metadata(summary)
     if not summary.shard_id then
         summary.shard_id = get_local_shard_id()
     end
-    if not summary.world_type or not summary.world_label then
+    if not summary.world_type then
         local world = rawget(_G, "TheWorld")
         local shard = rawget(_G, "TheShard")
         if (world and world.HasTag and world:HasTag("cave"))
             or (shard and shard.IsSecondary and shard:IsSecondary()) then
-            summary.world_type = summary.world_type or "caves"
-            summary.world_label = summary.world_label or "地下"
+            summary.world_type = "caves"
         else
-            summary.world_type = summary.world_type or "master"
-            summary.world_label = summary.world_label or "地上"
+            summary.world_type = "master"
         end
     end
     if not summary.report_id or summary.report_id == "" then
@@ -658,7 +651,8 @@ function Sync.Setup(env, collector, store, config)
                 session.boss_prefab
             )
             if not resumed then
-                broadcast_chat_notice(string.format("[BossMeter] 开始记录 Boss 战：%s", tostring(session.boss_name or "Boss")))
+                local bname = I18n.LookupOfficialName(session.boss_prefab) or tostring(session.boss_name or "Boss")
+                broadcast_chat_notice(I18n.T("chat_start", bname))
             end
         end)
 
@@ -688,11 +682,12 @@ function Sync.Setup(env, collector, store, config)
             -- Only push meaningful reports (filter out stray accidental hits)
             if Sync.ShouldBroadcastReport(summary) then
                 ensure_report_metadata(summary)
-                local outcome_str = OUTCOME_LABELS[summary.outcome] or tostring(summary.outcome)
+                local outcome_str = I18n.OutcomeLabel(summary.outcome)
+                local bname = I18n.LookupOfficialName(summary.boss_prefab) or tostring(summary.boss_name or "Boss")
                 local total_dmg = (summary.metrics and summary.metrics["damage_total"] and summary.metrics["damage_total"].grand_total) or 0
-                broadcast_chat_notice(string.format(
-                    "[BossMeter] %s 战斗结束（%s · 耗时 %s · 总伤 %.0f），按 [%s] 查看战报",
-                    tostring(summary.boss_name or "Boss"),
+                broadcast_chat_notice(I18n.T(
+                    "chat_end",
+                    bname,
                     outcome_str,
                     format_duration(summary.duration),
                     total_dmg,

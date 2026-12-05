@@ -23,7 +23,7 @@ return function(T)
     do
         local res = Scenario.Run({
             bosses = {
-                bq = { prefab = "beequeen", name = "蜂王", hp = 500, dmg = 50, x = 0, z = 0 },
+                bq = { prefab = "beequeen", name = "Bee Queen", hp = 500, dmg = 50, x = 0, z = 0 },
             },
             players = {
                 p1 = { name = "Wilson",   x = 2,  z = 0, weapon = { "hambat", 60 } },
@@ -65,8 +65,8 @@ return function(T)
     do
         local res = Scenario.Run({
             bosses = {
-                dc = { prefab = "deerclops", name = "独眼巨鹿", hp = 200, dmg = 60, x = 0, z = 0 },
-                bg = { prefab = "bearger",   name = "熊獾",     hp = 300, dmg = 80, x = 100, z = 0 },
+                dc = { prefab = "deerclops", name = "Deerclops", hp = 200, dmg = 60, x = 0, z = 0 },
+                bg = { prefab = "bearger",   name = "Bearger",   hp = 300, dmg = 80, x = 100, z = 0 },
             },
             players = {
                 p1 = { name = "TeamA", x = 2,   z = 0, weapon = { "hambat", 100 } },
@@ -97,7 +97,7 @@ return function(T)
     do
         local res = Scenario.Run({
             bosses = {
-                bq = { prefab = "beequeen", name = "蜂王", hp = 300, dmg = 50, x = 0, z = 0 },
+                bq = { prefab = "beequeen", name = "Bee Queen", hp = 300, dmg = 50, x = 0, z = 0 },
             },
             players = {
                 p1 = { name = "Wilson", x = 2, z = 0, weapon = { "hambat", 100 } },
@@ -125,7 +125,7 @@ return function(T)
     do
         local res = Scenario.Run({
             bosses = {
-                dc = { prefab = "deerclops", name = "独眼巨鹿", hp = 200, dmg = 50, x = 0, z = 0 },
+                dc = { prefab = "deerclops", name = "Deerclops", hp = 200, dmg = 50, x = 0, z = 0 },
             },
             players = {
                 p1 = { name = "Wilson", x = 2, z = 0, weapon = { "hambat", 100 } },
@@ -142,7 +142,7 @@ return function(T)
     do
         local res = Scenario.Run({
             bosses = {
-                dc = { prefab = "deerclops", name = "独眼巨鹿", hp = 400, dmg = 50, x = 0, z = 0 },
+                dc = { prefab = "deerclops", name = "Deerclops", hp = 400, dmg = 50, x = 0, z = 0 },
             },
             players = {
                 p1 = { name = "Wilson", x = 2, z = 0, weapon = { "hambat", 100 } },
@@ -169,14 +169,14 @@ return function(T)
     do
         local res = Scenario.Run({
             bosses = {
-                dc = { prefab = "deerclops", name = "独眼巨鹿", hp = 200, dmg = 50, x = 0, z = 0 },
+                dc = { prefab = "deerclops", name = "Deerclops", hp = 200, dmg = 50, x = 0, z = 0 },
             },
             players = {
                 p1 = { name = "Wendy",  x = 3, z = 0, weapon = { "hambat", 50 } },
                 p2 = { name = "Wilson", x = 2, z = 0, weapon = { "hambat", 60 } },
             },
             events = {
-                { t = 1, hit = { by = "p1", boss = "dc", minion = "abigail", minion_name = "阿比盖尔", dmg = 80 } },
+                { t = 1, hit = { by = "p1", boss = "dc", minion = "abigail", minion_name = "Abigail", dmg = 80 } },
                 { t = 2, kill_player = { who = "p1", boss = "dc" } },
                 { t = 3, kill_boss = { boss = "dc", by = "p2" } },
             },
@@ -184,7 +184,7 @@ return function(T)
 
         T.assert_eq(#res.reports, 1, "S5: minion + death report emitted")
         local r = res.reports[1]
-        T.assert_near(r.metrics["damage_total"].sources["KU_p1"]["阿比盖尔"], 80, 0.01, "S5: minion damage attributed to Wendy")
+        T.assert_near(r.metrics["damage_total"].sources["KU_p1"]["abigail"], 80, 0.01, "S5: minion damage attributed to Wendy")
         T.assert_eq(r.metrics["deaths"].totals["KU_p1"], 1, "S5: player death recorded")
     end
 
@@ -194,7 +194,7 @@ return function(T)
     do
         local res = Scenario.Run({
             bosses = {
-                dc = { prefab = "deerclops", name = "独眼巨鹿", hp = 4000, dmg = 50, x = 0, z = 0 },
+                dc = { prefab = "deerclops", name = "Deerclops", hp = 4000, dmg = 50, x = 0, z = 0 },
             },
             players = {
                 p1 = { name = "Passerby", x = 2, z = 0, weapon = { "hambat", 50 } },

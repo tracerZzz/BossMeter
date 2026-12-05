@@ -9,6 +9,7 @@ local Widget = require "widgets/widget"
 local Image = require "widgets/image"
 local ImageButton = require "widgets/imagebutton"
 local Text = require "widgets/text"
+local I18n = require("bossmeter/core/i18n")
 
 local DEFAULT_PALETTE = {
     { 0.92, 0.40, 0.34, 1 },
@@ -60,7 +61,7 @@ local function format_game_time(offset_sec, time_meta, compact)
         if compact then
             return string.format("D%d %02d:%02d", day_num, hh, mm)
         end
-        return string.format("第 %d 天 %02d:%02d", day_num, hh, mm)
+        return I18n.T("chart_time_day", day_num, hh, mm)
     end
     return format_elapsed(sec)
 end
@@ -143,17 +144,18 @@ end
 
 --- Aggregate raw per-second bucket array by fixed `bin_sec` intervals (default 5s),
 -- returning bin-sum values and cumulative running sums up to each bin.
-local function bin_series_by_interval(raw_values, bin_sec, num_bins)
+local function bin_series_by_interval(raw_values, bin_sec, num_bins, src_bucket_sec)
     local n = #(raw_values or {})
     if n == 0 or num_bins <= 0 then
         return {}, {}
     end
+    local step = math.max(1, math.floor((bin_sec / (src_bucket_sec or 1)) + 0.5))
     local vals = {}
     local cums = {}
     local running = 0
     for i = 1, num_bins do
-        local s_idx = (i - 1) * bin_sec + 1
-        local e_idx = math.min(n, i * bin_sec)
+        local s_idx = (i - 1) * step + 1
+        local e_idx = math.min(n, i * step)
         local bsum = 0
         if s_idx <= n then
             for j = s_idx, e_idx do
@@ -182,7 +184,7 @@ local LineChart = Class(Widget, function(self, width, height)
     self.hover_overlay = self:AddChild(Widget("HoverOverlay"))
     self.hover_overlay:SetClickable(false)
 
-    self.empty_text = self:AddChild(Text(BODYTEXTFONT, 19, "该指标暂无时间轴趋势数据"))
+    self.empty_text = self:AddChild(Text(BODYTEXTFONT, 19, I18n.T("chart_empty")))
     self.empty_text:SetColour(0.74, 0.72, 0.68, 0.85)
     self.empty_text:SetClickable(false)
     self.empty_text:Hide()
@@ -222,12 +224,13 @@ function LineChart:ClearHover(owner)
     end
 end
 
-function LineChart:SetData(series_list, duration, time_meta, unit, pause_gaps)
+function LineChart:SetData(series_list, duration, time_meta, unit, pause_gaps, bucket_seconds)
     self._series_list = series_list or {}
     self._duration = duration or 0
     self._time_meta = time_meta
     self._unit = unit or ""
     self._pause_gaps = pause_gaps
+    self._bucket_seconds = bucket_seconds or 1
     self:ClearHover()
     self:Redraw()
 end
@@ -319,7 +322,7 @@ function LineChart:ShowHoverAt(owner, bin_idx, num_bins, bin_sec, sampled, max_v
     local gtime = format_game_time(start_sec, self._time_meta, false)
     local header_str = (self._time_meta and self._time_meta.start_day)
         and string.format("%s (+%s~%s)", gtime, format_elapsed(start_sec), format_elapsed(end_sec))
-        or string.format("战斗时间 %s ~ %s", format_elapsed(start_sec), format_elapsed(end_sec))
+        or I18n.T("chart_time_elapsed", format_elapsed(start_sec), format_elapsed(end_sec))
     local hdr = card:AddChild(Text(HEADERFONT, 14, header_str))
     hdr:SetHAlign(ANCHOR_LEFT)
     hdr:SetRegionSize(card_w - 16, 18)
@@ -351,7 +354,7 @@ function LineChart:ShowHoverAt(owner, bin_idx, num_bins, bin_sec, sampled, max_v
         nt:SetColour(0.95, 0.93, 0.88, 1)
         nt:SetClickable(false)
 
-        local val_str = string.format("%s%s  (累计 %s)", format_num_short(item.val), unit_suffix,
+        local val_str = I18n.T("chart_cum_fmt", format_num_short(item.val), unit_suffix,
             format_num_short(item.cum))
         local vt = card:AddChild(Text(BODYTEXTFONT, 13, val_str))
         vt:SetHAlign(ANCHOR_RIGHT)
@@ -398,20 +401,22 @@ function LineChart:Redraw()
     plot_bg:SetClickable(false)
 
     -- Determine default 5-second X-axis interval & bin all series consistently
+    local src_bucket_sec = math.max(1, self._bucket_seconds or 1)
     local raw_len = 0
     for _, s in ipairs(series_list) do
         local n = #(s.values or {})
         if n > raw_len then raw_len = n end
     end
-    local dur = math.max(1, self._duration > 0 and self._duration or raw_len)
-    local total_sec = math.max(raw_len, math.ceil(dur))
-    local bin_sec = choose_bin_seconds(total_sec)
+    local raw_sec = raw_len * src_bucket_sec
+    local dur = math.max(1, self._duration > 0 and self._duration or raw_sec)
+    local total_sec = math.max(raw_sec, math.ceil(dur))
+    local bin_sec = math.max(src_bucket_sec, choose_bin_seconds(total_sec))
     local num_bins = math.max(1, math.ceil(total_sec / bin_sec))
 
     local sampled = {}
     local raw_max_val = 0
     for idx, s in ipairs(series_list) do
-        local vals, cums = bin_series_by_interval(s.values or {}, bin_sec, num_bins)
+        local vals, cums = bin_series_by_interval(s.values or {}, bin_sec, num_bins, src_bucket_sec)
         local is_hidden = self.hidden_series[s.name] == true
         if not is_hidden then
             for _, v in ipairs(vals) do
@@ -532,7 +537,7 @@ function LineChart:Redraw()
                 band:SetTint(0.24, 0.28, 0.38, 0.28)
                 band:SetClickable(false)
                 if gw >= 26 then
-                    local glbl = self.canvas:AddChild(Text(BODYTEXTFONT, 11, "脱战"))
+                    local glbl = self.canvas:AddChild(Text(BODYTEXTFONT, 11, I18n.T("chart_gap_label")))
                     glbl:SetPosition(gx, origin_y + plot_h - 10, 0)
                     glbl:SetColour(0.72, 0.80, 0.92, 0.88)
                     glbl:SetClickable(false)
@@ -580,11 +585,11 @@ function LineChart:Redraw()
             if s.hidden then
                 leg_btn:SetImageNormalColour(0.10, 0.10, 0.10, 0.35)
                 leg_btn:SetImageFocusColour(0.22, 0.20, 0.16, 0.72)
-                leg_btn:SetHoverText("点击显示 " .. tostring(s.name) .. " 曲线", { offset_y = 24 })
+                leg_btn:SetHoverText(I18n.T("chart_legend_show", tostring(s.name)), { offset_y = 24 })
             else
                 leg_btn:SetImageNormalColour(0.16, 0.14, 0.11, 0.72)
                 leg_btn:SetImageFocusColour(0.30, 0.25, 0.16, 0.90)
-                leg_btn:SetHoverText("点击隐藏 " .. tostring(s.name) .. " 曲线", { offset_y = 24 })
+                leg_btn:SetHoverText(I18n.T("chart_legend_hide", tostring(s.name)), { offset_y = 24 })
             end
             leg_btn:SetOnClick(function()
                 self:ToggleSeries(s.name)

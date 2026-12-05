@@ -2,12 +2,13 @@
 -- Unit tests for BossMeter history list search filtering and pagination.
 
 local HistoryQuery = require("bossmeter/core/history_query")
+local I18n = require("bossmeter/core/i18n")
 
 return function(T)
     local reports = {
         {
             boss_prefab = "dragonfly",
-            boss_name = "龙蝇",
+            boss_name = "Dragonfly",
             outcome = "victory",
             start_day = 12,
             end_day = 12,
@@ -15,7 +16,7 @@ return function(T)
         },
         {
             boss_prefab = "deerclops",
-            boss_name = "独眼巨鹿",
+            boss_name = "Deerclops",
             outcome = "timeout",
             start_day = 31,
             end_day = 32,
@@ -23,7 +24,7 @@ return function(T)
         },
         {
             boss_prefab = "dragonfly",
-            boss_name = "龙蝇",
+            boss_name = "Dragonfly",
             outcome = "timeout",
             start_day = 45,
             end_day = 46,
@@ -31,7 +32,7 @@ return function(T)
         },
         {
             boss_prefab = "beequeen",
-            boss_name = "蜂后",
+            boss_name = "Bee Queen",
             outcome = "victory",
             start_day = 60,
             end_day = 60,
@@ -44,14 +45,14 @@ return function(T)
     T.assert_eq(#all, 4, "empty query returns all reports")
     T.assert_eq(all[3].index, 3, "preserves original report index")
 
-    -- Boss Chinese name match
-    local dfly = HistoryQuery.Filter(reports, "龙蝇")
+    -- Boss name match
+    local dfly = HistoryQuery.Filter(reports, "dragonfly")
     T.assert_eq(#dfly, 2, "search by boss name finds 2 dragonfly reports")
     T.assert_eq(dfly[1].index, 1, "first dragonfly keeps index 1")
     T.assert_eq(dfly[2].index, 3, "second dragonfly keeps index 3")
 
-    -- Multi-token AND query (boss + outcome)
-    local dfly_timeout = HistoryQuery.Filter(reports, "龙蝇 脱战")
+    -- Multi-token AND query (boss + localized outcome)
+    local dfly_timeout = HistoryQuery.Filter(reports, "dragonfly " .. I18n.OutcomeLabel("timeout"))
     T.assert_eq(#dfly_timeout, 1, "multi-token query intersects boss and outcome")
     T.assert_eq(dfly_timeout[1].index, 3, "matched report keeps original index 3")
 
@@ -66,9 +67,9 @@ return function(T)
     T.assert_eq(by_day[1].index, 2, "matched deerclops report keeps original index 2")
 
     -- Resolver callback support (e.g. localized Boss name differs from stored boss_name)
-    local by_resolved = HistoryQuery.Filter(reports, "蜜蜂女王", function(prefab, fallback)
+    local by_resolved = HistoryQuery.Filter(reports, "Royal Hive", function(prefab, fallback)
         if prefab == "beequeen" then
-            return "蜜蜂女王"
+            return "Royal Hive"
         end
         return fallback
     end)
@@ -76,7 +77,7 @@ return function(T)
     T.assert_eq(by_resolved[1].index, 4, "resolver match preserves original index 4")
 
     -- Zero matches
-    local none = HistoryQuery.Filter(reports, "克劳斯")
+    local none = HistoryQuery.Filter(reports, "klaus")
     T.assert_eq(#none, 0, "unmatched query returns empty list")
 
     -- Pagination tests
@@ -123,7 +124,8 @@ return function(T)
     T.assert_eq(#col_day, 1, "column day filter matches multi-day fight spanning day 32")
     T.assert_eq(col_day[1].index, 2, "day 32 match preserves original index 2")
 
-    local col_combo = HistoryQuery.FilterByColumns(reports, { boss = "dragonfly", outcome = "timeout", day = 46, player = "Wortox" })
+    local col_combo = HistoryQuery.FilterByColumns(reports,
+        { boss = "dragonfly", outcome = "timeout", day = 46, player = "Wortox" })
     T.assert_eq(#col_combo, 1, "multi-column AND filter intersects boss + outcome + day + player")
     T.assert_eq(col_combo[1].index, 3, "multi-column match preserves original index 3")
 

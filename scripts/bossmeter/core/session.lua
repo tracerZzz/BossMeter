@@ -25,17 +25,14 @@ local function get_world_shard_info()
     local world = rawget(_G, "TheWorld")
     local shard_id = (shard and shard.GetShardId and shard:GetShardId()) or "1"
     local world_type = "master"
-    local world_label = "地上"
 
     if world and world.HasTag and world:HasTag("cave") then
         world_type = "caves"
-        world_label = "地下"
     elseif shard and shard.IsSecondary and shard:IsSecondary() then
         world_type = "caves"
-        world_label = "地下"
     end
 
-    return tostring(shard_id), world_type, world_label
+    return tostring(shard_id), world_type
 end
 
 --- Create a new SessionManager.
@@ -324,7 +321,7 @@ function SessionManager:_FinalizeSession(session, end_time, outcome)
     local paused_dur = session.paused_duration or 0
     local duration = math.max(1, raw_span - paused_dur)
 
-    local shard_id, world_type, world_label = get_world_shard_info()
+    local shard_id, world_type = get_world_shard_info()
     local report_id = string.format("%s:%s:%s:%.2f",
         shard_id,
         tostring(session.session_id),
@@ -336,7 +333,6 @@ function SessionManager:_FinalizeSession(session, end_time, outcome)
         report_id = report_id,
         shard_id = shard_id,
         world_type = world_type,
-        world_label = world_label,
         session_id = session.session_id,
         boss_id = session.boss_id,
         boss_prefab = session.boss_prefab,
@@ -348,6 +344,7 @@ function SessionManager:_FinalizeSession(session, end_time, outcome)
         start_day_time = session.start_day_time,
         end_day = get_world_day() or session.start_day,
         duration = duration,
+        bucket_seconds = (raw_span >= 6) and 5 or 1,
         pause_gaps = (session.pause_gaps and #session.pause_gaps > 0) and session.pause_gaps or nil,
         outcome = outcome or "victory",
         players = session.players,
@@ -357,7 +354,9 @@ function SessionManager:_FinalizeSession(session, end_time, outcome)
         source_icons = session.source_icons,
     }
 
-    local max_bucket = math.max(1, math.ceil(raw_span))
+    local bucket_sec = summary.bucket_seconds
+    local max_bucket_1s = math.max(1, math.ceil(raw_span))
+    local num_out_buckets = math.max(1, math.ceil(max_bucket_1s / bucket_sec))
     for metric_id, mdata in pairs(session.metrics) do
         local def = self.registry:GetMetric(metric_id)
         local grand_total = 0
@@ -372,23 +371,50 @@ function SessionManager:_FinalizeSession(session, end_time, outcome)
             shares[pid] = grand_total > 0 and (val / grand_total) or 0
         end
 
-        -- Convert sparse buckets into dense array up to max_bucket
+        -- Compute active DPS at exact 1-second resolution before downsampling series
+        local active_dps, active_seconds
+        if metric_id == "damage_total" then
+            local series_1s = {}
+            for pid, _ in pairs(session.players) do
+                if (mdata.totals[pid] or 0) > 0 then
+                    local arr1 = {}
+                    for b = 1, max_bucket_1s do
+                        local bmap = mdata.buckets[b]
+                        arr1[b] = (bmap and bmap[pid]) or 0
+                    end
+                    series_1s[pid] = arr1
+                end
+            end
+            active_dps, active_seconds = SessionManager.CalcActiveDps(mdata.totals, series_1s, 5)
+        end
+
+        -- Downsample sparse 1-second buckets to bucket_sec (5s for fights >= 6s) and omit all-zero player curves
         local series = nil
         if def and def.track_timeseries then
             series = {}
             for pid, _ in pairs(session.players) do
-                local arr = {}
-                for b = 1, max_bucket do
-                    local bmap = mdata.buckets[b]
-                    arr[b] = (bmap and bmap[pid]) or 0
+                if (mdata.totals[pid] or 0) > 0 then
+                    local arr = {}
+                    for ob = 1, num_out_buckets do
+                        local s_b = (ob - 1) * bucket_sec + 1
+                        local e_b = math.min(max_bucket_1s, ob * bucket_sec)
+                        local acc = 0
+                        for b = s_b, e_b do
+                            local bmap = mdata.buckets[b]
+                            local v = bmap and bmap[pid]
+                            if v then
+                                if def.aggregation == "max" then
+                                    if v > acc then acc = v end
+                                else
+                                    acc = acc + v
+                                end
+                            end
+                        end
+                        arr[ob] = acc
+                    end
+                    series[pid] = arr
                 end
-                series[pid] = arr
             end
-        end
-
-        local active_dps, active_seconds
-        if metric_id == "damage_total" then
-            active_dps, active_seconds = SessionManager.CalcActiveDps(mdata.totals, series, 5)
         end
 
         summary.metrics[metric_id] = {

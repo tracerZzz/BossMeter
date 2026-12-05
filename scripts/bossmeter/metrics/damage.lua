@@ -123,26 +123,35 @@ function DamageCollector.AttachBoss(boss, collector)
         local source_name
         local source_icon
         if weapon then
-            source_name = Attribution.GetSourceName(weapon, "武器")
+            source_name = Attribution.GetSourceName(weapon, "src_weapon")
             source_icon = Attribution.ExtractIconMeta(weapon)
         elseif afflicter and afflicter ~= player then
-            source_name = Attribution.GetSourceName(afflicter, "随从/召唤物")
+            source_name = Attribution.GetSourceName(afflicter, "src_minion")
             source_icon = Attribution.ExtractIconMeta(afflicter)
         elseif player.components and player.components.rider
             and player.components.rider.IsRiding and player.components.rider:IsRiding() then
             local mount = player.components.rider.GetMount and player.components.rider:GetMount()
             local saddle = player.components.rider.GetSaddle and player.components.rider:GetSaddle()
-            local mount_name = mount and Attribution.GetSourceName(mount, "坐骑") or "坐骑"
-            local saddle_name = saddle and Attribution.GetSourceName(saddle, nil) or nil
-            if saddle_name and saddle_name ~= "" then
-                source_name = mount_name .. " (" .. saddle_name .. ")"
+            local m_prefab = mount and mount.prefab
+            local s_prefab = saddle and saddle.prefab
+            if m_prefab and s_prefab then
+                source_name = "mount:" .. m_prefab .. ":" .. s_prefab
+            elseif m_prefab then
+                source_name = "mount:" .. m_prefab
             else
-                source_name = mount_name
+                source_name = "src_mount"
             end
             source_icon = (saddle and Attribution.ExtractIconMeta(saddle))
                 or (mount and Attribution.ExtractIconMeta(mount))
+                or {}
+            if m_prefab then
+                source_icon.mount_prefab = m_prefab
+            end
+            if s_prefab then
+                source_icon.saddle_prefab = s_prefab
+            end
         else
-            source_name = Attribution.GetSourceName(data.cause, "徒手/技能")
+            source_name = Attribution.GetSourceName(data.cause, "src_unarmed")
             if type(data.cause) == "string" and data.cause ~= "" then
                 source_icon = { prefab = data.cause }
             end
