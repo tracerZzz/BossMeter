@@ -569,8 +569,9 @@ local ReviewPanel = Class(Widget, function(self, store, client_prefs)
     configure_sized_button(self.prefs_btn, 32, 32, 1.06)
     self.prefs_btn:SetPosition(354, banner_y, 0)
     self.prefs_btn:SetHoverText(I18n.T("btn_settings_hover"), { offset_y = -30 })
-    local prefs_ic = self.prefs_btn:AddChild(Image("images/scrapbook.xml", "icon_wrench.tex"))
-    prefs_ic:ScaleToSize(18, 18)
+    local prefs_ic = self.prefs_btn:AddChild(Image("images/button_icons.xml", "configure_mod.tex"))
+    prefs_ic:ScaleToSize(21, 21)
+    prefs_ic:SetTint(0.16, 0.11, 0.06, 0.96)
     prefs_ic:SetClickable(false)
     if not self.prefs then
         self.prefs_btn:Hide()
@@ -792,7 +793,61 @@ local ReviewPanel = Class(Widget, function(self, store, client_prefs)
     self:Hide()
 end)
 
+function ReviewPanel:StopHotkeyCapture(set_guard)
+    self.capturing_hotkey = false
+    if self._key_capture_handler then
+        self._key_capture_handler:Remove()
+        self._key_capture_handler = nil
+    end
+    if set_guard then
+        local now = (GetTime and GetTime()) or 0
+        self._key_capture_guard_until = now + 0.35
+    end
+end
+
+function ReviewPanel:IsKeyCaptureBlocked()
+    if self.capturing_hotkey then
+        return true
+    end
+    local until_t = self._key_capture_guard_until
+    if until_t and GetTime and GetTime() < until_t then
+        return true
+    end
+    return false
+end
+
+function ReviewPanel:StartHotkeyCapture()
+    if not self.prefs then
+        return
+    end
+    self:StopHotkeyCapture(false)
+    self.active_prefs_dropdown = nil
+    self.capturing_hotkey = true
+    self:RebuildPrefsPopup()
+
+    if TheInput and TheInput.AddKeyHandler then
+        self._key_capture_handler = TheInput:AddKeyHandler(function(key, down)
+            if not down or not self.capturing_hotkey then
+                return
+            end
+            if key == KEY_ESCAPE then
+                self:StopHotkeyCapture(true)
+                self:RebuildPrefsPopup()
+                return
+            end
+            local key_name = ClientPrefs.KeyCodeToName(key)
+            if key_name then
+                self:StopHotkeyCapture(true)
+                self.prefs:Set("toggle_key", key_name)
+                self:RebuildPrefsPopup()
+            end
+        end)
+    end
+end
+
 function ReviewPanel:ClosePrefsPopup()
+    self:StopHotkeyCapture(false)
+    self.active_prefs_dropdown = nil
     if self.prefs_popup then
         self.prefs_popup:KillAllChildren()
         self.prefs_popup:Hide()
@@ -805,32 +860,57 @@ function ReviewPanel:RebuildPrefsPopup()
     end
     self.prefs_popup:KillAllChildren()
 
-    local pop_w, pop_h = 330, 260
-    local pop_x, pop_y = 212, 66
+    local pop_w, pop_h = 376, 272
 
-    -- Click-outside backdrop inside panel bounds
+    -- Dim backdrop covering the review panel interior; clicking outside closes the popup
     local backdrop = self.prefs_popup:AddChild(Image("images/global.xml", "square.tex"))
-    backdrop:SetSize(868, 526)
+    backdrop:SetSize(844, 502)
     backdrop:SetPosition(0, -8, 0)
-    backdrop:SetTint(0, 0, 0, 0.01)
+    backdrop:SetTint(0.03, 0.02, 0.01, 0.62)
     backdrop.OnMouseButton = function(_, button, down)
         if (button == MOUSEBUTTON_LEFT or button == MOUSEBUTTON_RIGHT) and down then
-            self:ClosePrefsPopup()
+            if self.active_prefs_dropdown then
+                self.active_prefs_dropdown = nil
+                self:RebuildPrefsPopup()
+            else
+                self:ClosePrefsPopup()
+            end
             return true
         end
         return false
     end
 
     local card = self.prefs_popup:AddChild(Widget("PrefsCard"))
-    card:SetPosition(pop_x, pop_y, 0)
+    card:SetPosition(0, -8, 0)
 
-    local win = card:AddChild(TEMPLATES.RectangleWindow(pop_w, pop_h))
-    win:SetBackgroundTint(0.09, 0.07, 0.05, 0.96)
+    -- Clean thin-gold framed modal card (avoids duplicating the main RectangleWindow carved border)
+    local border = card:AddChild(Image("images/global.xml", "square.tex"))
+    border:SetSize(pop_w + 4, pop_h + 4)
+    border:SetTint(0.76, 0.63, 0.36, 0.92)
+    border:SetClickable(true)
 
-    local title = card:AddChild(Text(HEADERFONT, 17, I18n.T("prefs_title")))
-    title:SetPosition(0, pop_h / 2 - 26, 0)
+    local fill = card:AddChild(Image("images/global.xml", "square.tex"))
+    fill:SetSize(pop_w, pop_h)
+    fill:SetTint(0.11, 0.09, 0.07, 0.98)
+    fill:SetClickable(true)
+
+    local title = card:AddChild(Text(HEADERFONT, 18, I18n.T("prefs_title")))
+    title:SetPosition(-10, pop_h / 2 - 24, 0)
     title:SetColour(0.98, 0.90, 0.64, 1)
     title:SetClickable(false)
+
+    local close_pop = card:AddChild(TEMPLATES.StandardButton(function()
+        self:ClosePrefsPopup()
+    end, "", { 26, 26 }))
+    configure_sized_button(close_pop, 26, 26, 1.06)
+    close_pop:SetPosition(pop_w / 2 - 22, pop_h / 2 - 24, 0)
+    close_pop:AddChild(create_cross_icon(11, 2.2, { 0.14, 0.10, 0.06, 0.95 }))
+
+    local div = card:AddChild(Image("images/global.xml", "square.tex"))
+    div:SetSize(pop_w - 28, 1)
+    div:SetPosition(0, pop_h / 2 - 44, 0)
+    div:SetTint(0.72, 0.58, 0.34, 0.45)
+    div:SetClickable(false)
 
     local lang_val = self.prefs:Get("language")
     local lang_text = (lang_val == "zh" and I18n.T("prefs_lang_zh"))
@@ -839,65 +919,187 @@ function ReviewPanel:RebuildPrefsPopup()
 
     local rows = {
         {
+            key = "language",
+            kind = "dropdown",
             label = I18n.T("prefs_language"),
             value = lang_text,
-            onclick = function()
-                self.prefs:Cycle("language", ClientPrefs.LANGUAGE_OPTIONS)
+            current = lang_val,
+            options = {
+                { value = "auto", label = I18n.T("prefs_lang_auto") },
+                { value = "zh",   label = I18n.T("prefs_lang_zh") },
+                { value = "en",   label = I18n.T("prefs_lang_en") },
+            },
+            onselect = function(v)
+                self.prefs:Set("language", v)
+                self.active_prefs_dropdown = nil
                 self:Refresh()
                 self:RebuildPrefsPopup()
             end,
         },
         {
+            key = "toggle_key",
+            kind = "hotkey",
             label = I18n.T("prefs_hotkey"),
-            value = ClientPrefs.FormatHotkeyLabel(self.prefs:Get("toggle_key")),
-            onclick = function()
-                self.prefs:Cycle("toggle_key", ClientPrefs.HOTKEY_OPTIONS)
-                self:RebuildPrefsPopup()
-            end,
+            value = self.capturing_hotkey
+                and I18n.T("prefs_key_prompt")
+                or ClientPrefs.FormatHotkeyLabel(self.prefs:Get("toggle_key")),
         },
         {
+            key = "hud_indicator",
+            kind = "dropdown",
             label = I18n.T("prefs_hud_rec"),
             value = self.prefs:Get("hud_indicator") and I18n.T("prefs_on") or I18n.T("prefs_off"),
-            onclick = function()
-                self.prefs:Set("hud_indicator", not self.prefs:Get("hud_indicator"))
+            current = self.prefs:Get("hud_indicator"),
+            options = {
+                { value = true,  label = I18n.T("prefs_on") },
+                { value = false, label = I18n.T("prefs_off") },
+            },
+            onselect = function(v)
+                self.prefs:Set("hud_indicator", v)
+                self.active_prefs_dropdown = nil
                 self:RebuildPrefsPopup()
             end,
         },
         {
+            key = "chat_notices",
+            kind = "dropdown",
             label = I18n.T("prefs_chat_notice"),
             value = self.prefs:Get("chat_notices") and I18n.T("prefs_on") or I18n.T("prefs_off"),
-            onclick = function()
-                self.prefs:Set("chat_notices", not self.prefs:Get("chat_notices"))
+            current = self.prefs:Get("chat_notices"),
+            options = {
+                { value = true,  label = I18n.T("prefs_on") },
+                { value = false, label = I18n.T("prefs_off") },
+            },
+            onselect = function(v)
+                self.prefs:Set("chat_notices", v)
+                self.active_prefs_dropdown = nil
                 self:RebuildPrefsPopup()
             end,
         },
     }
 
-    local start_y = 62
-    local pitch = 38
+    local start_y = 66
+    local pitch = 40
+    local btn_w, btn_h = 164, 30
+    local btn_x = 74
+    local open_menu_spec = nil
+
     for i, row in ipairs(rows) do
         local ry = start_y - (i - 1) * pitch
         local lbl = card:AddChild(Text(BODYTEXTFONT, 15, row.label))
         lbl:SetHAlign(ANCHOR_LEFT)
-        lbl:SetRegionSize(145, 22)
-        lbl:SetPosition(-72, ry, 0)
+        lbl:SetRegionSize(148, 22)
+        lbl:SetPosition(-92, ry, 0)
         lbl:SetColour(0.92, 0.88, 0.78, 1)
         lbl:SetClickable(false)
 
-        local val_btn = card:AddChild(TEMPLATES.StandardButton(row.onclick, row.value, { 126, 30 }))
-        configure_sized_button(val_btn, 126, 30, 1.05)
-        val_btn:SetTextSize(14)
-        val_btn:SetPosition(76, ry, 0)
+        if row.kind == "hotkey" then
+            local hk_btn = card:AddChild(TEMPLATES.StandardButton(function()
+                if self.capturing_hotkey then
+                    self:StopHotkeyCapture(false)
+                    self:RebuildPrefsPopup()
+                else
+                    self:StartHotkeyCapture()
+                end
+            end, row.value, { btn_w, btn_h }))
+            configure_sized_button(hk_btn, btn_w, btn_h, 1.04)
+            hk_btn:SetTextSize(self.capturing_hotkey and 13 or 14)
+            hk_btn:SetPosition(btn_x, ry, 0)
+        else
+            local is_open = (self.active_prefs_dropdown == row.key)
+            local arrow = is_open and "  ▲" or "  ▼"
+            local dd_btn = card:AddChild(TEMPLATES.StandardButton(function()
+                self:StopHotkeyCapture(false)
+                if self.active_prefs_dropdown == row.key then
+                    self.active_prefs_dropdown = nil
+                else
+                    self.active_prefs_dropdown = row.key
+                end
+                self:RebuildPrefsPopup()
+            end, row.value .. arrow, { btn_w, btn_h }))
+            configure_sized_button(dd_btn, btn_w, btn_h, 1.04)
+            dd_btn:SetTextSize(14)
+            dd_btn:SetPosition(btn_x, ry, 0)
+            if is_open then
+                open_menu_spec = { row = row, y = ry }
+            end
+        end
     end
 
     local reset_btn = card:AddChild(TEMPLATES.StandardButton(function()
+        self:StopHotkeyCapture(false)
+        self.active_prefs_dropdown = nil
         self.prefs:ResetAll()
         self:Refresh()
         self:RebuildPrefsPopup()
-    end, I18n.T("prefs_reset"), { 170, 30 }))
-    configure_sized_button(reset_btn, 170, 30, 1.05)
+    end, I18n.T("prefs_reset"), { 176, 30 }))
+    configure_sized_button(reset_btn, 176, 30, 1.04)
     reset_btn:SetTextSize(14)
     reset_btn:SetPosition(0, -pop_h / 2 + 28, 0)
+
+    -- Render active dropdown menu on top of all controls
+    if open_menu_spec then
+        local row = open_menu_spec.row
+        local opt_h = 28
+        local menu_w = btn_w
+        local menu_h = #row.options * opt_h + 6
+        local menu_top_y = open_menu_spec.y - btn_h / 2 - 2
+        local menu_cy = menu_top_y - menu_h / 2
+
+        local menu = card:AddChild(Widget("PrefsDropdownMenu"))
+        menu:SetPosition(btn_x, menu_cy, 0)
+
+        local m_border = menu:AddChild(Image("images/global.xml", "square.tex"))
+        m_border:SetSize(menu_w + 2, menu_h + 2)
+        m_border:SetTint(0.80, 0.66, 0.38, 0.95)
+        m_border:SetClickable(true)
+
+        local m_bg = menu:AddChild(Image("images/global.xml", "square.tex"))
+        m_bg:SetSize(menu_w, menu_h)
+        m_bg:SetTint(0.14, 0.11, 0.08, 0.99)
+        m_bg:SetClickable(true)
+
+        for idx, opt in ipairs(row.options) do
+            local oy = menu_h / 2 - 3 - opt_h / 2 - (idx - 1) * opt_h
+            local selected = (opt.value == row.current)
+            local item_btn = menu:AddChild(ImageButton(
+                "images/global.xml",
+                "square.tex",
+                "square.tex",
+                "square.tex",
+                "square.tex",
+                "square.tex"
+            ))
+            item_btn.ignore_standard_scaling = true
+            item_btn.scale_on_focus = false
+            item_btn.normal_scale = { 1, 1, 1 }
+            item_btn.focus_scale = { 1, 1, 1 }
+            item_btn:ForceImageSize(menu_w - 4, opt_h - 2)
+            item_btn:SetPosition(0, oy, 0)
+            if selected then
+                item_btn:SetImageNormalColour(0.38, 0.30, 0.16, 0.95)
+            else
+                item_btn:SetImageNormalColour(0.14, 0.11, 0.08, 0.01)
+            end
+            item_btn:SetImageFocusColour(0.46, 0.36, 0.18, 0.96)
+            item_btn:SetImageDownColour(0.32, 0.24, 0.12, 0.96)
+            item_btn:SetOnClick(function()
+                row.onselect(opt.value)
+            end)
+
+            local prefix = selected and "●  " or "    "
+            local txt = item_btn:AddChild(Text(BODYTEXTFONT, 14, prefix .. opt.label))
+            txt:SetHAlign(ANCHOR_LEFT)
+            txt:SetRegionSize(menu_w - 18, opt_h - 4)
+            txt:SetPosition(4, 0, 0)
+            if selected then
+                txt:SetColour(1.0, 0.90, 0.56, 1)
+            else
+                txt:SetColour(0.92, 0.88, 0.78, 1)
+            end
+            txt:SetClickable(false)
+        end
+    end
 
     self.prefs_popup:Show()
 end

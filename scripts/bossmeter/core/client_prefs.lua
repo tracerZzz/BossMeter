@@ -13,20 +13,49 @@ ClientPrefs.LANGUAGE_OPTIONS = { "auto", "zh", "en" }
 ClientPrefs.HOTKEY_OPTIONS = { "KEY_K", "KEY_F8", "KEY_F9", "KEY_F10", "KEY_B", "KEY_P" }
 
 local VALID_LANGUAGES = { auto = true, zh = true, en = true }
-local VALID_HOTKEYS = {
-    KEY_K = true,
-    KEY_F8 = true,
-    KEY_F9 = true,
-    KEY_F10 = true,
-    KEY_B = true,
-    KEY_P = true,
+
+local KEY_DISPLAY_OVERRIDES = {
+    KEY_MINUS = "-",
+    KEY_EQUALS = "=",
+    KEY_LEFTBRACKET = "[",
+    KEY_RIGHTBRACKET = "]",
+    KEY_LBRACKET = "[",
+    KEY_RBRACKET = "]",
+    KEY_SEMICOLON = ";",
+    KEY_QUOTE = "'",
+    KEY_COMMA = ",",
+    KEY_PERIOD = ".",
+    KEY_SLASH = "/",
+    KEY_BACKSLASH = "\\",
+    KEY_TILDE = "~",
+    KEY_INSERT = "Ins",
+    KEY_DELETE = "Del",
+    KEY_HOME = "Home",
+    KEY_END = "End",
+    KEY_PAGEUP = "PgUp",
+    KEY_PAGEDOWN = "PgDn",
 }
+
+local VALID_HOTKEYS = {}
+for c = string.byte("A"), string.byte("Z") do
+    VALID_HOTKEYS["KEY_" .. string.char(c)] = true
+end
+for d = 0, 9 do
+    VALID_HOTKEYS["KEY_" .. d] = true
+    VALID_HOTKEYS["KEY_KP_" .. d] = true
+end
+for f = 1, 12 do
+    VALID_HOTKEYS["KEY_F" .. f] = true
+end
+for k, _ in pairs(KEY_DISPLAY_OVERRIDES) do
+    VALID_HOTKEYS[k] = true
+end
 
 local function sanitize_value(key, val)
     if key == "language" then
         return VALID_LANGUAGES[val] and val or nil
     elseif key == "toggle_key" then
-        return VALID_HOTKEYS[val] and val or nil
+        return (type(val) == "string" and VALID_HOTKEYS[val]) and val or nil
     elseif key == "hud_indicator" or key == "chat_notices" then
         if type(val) == "boolean" then
             return val
@@ -36,8 +65,31 @@ local function sanitize_value(key, val)
     return nil
 end
 
+--- Reverse-lookup a DST numeric keycode (from TheInput:AddKeyHandler) to a valid "KEY_*" string.
+function ClientPrefs.KeyCodeToName(key_code, globals_tbl)
+    if type(key_code) ~= "number" then
+        return nil
+    end
+    local g = globals_tbl or _G
+    for key_name, _ in pairs(VALID_HOTKEYS) do
+        if rawget(g, key_name) == key_code then
+            return key_name
+        end
+    end
+    return nil
+end
+
 function ClientPrefs.FormatHotkeyLabel(toggle_key)
-    if type(toggle_key) == "string" and toggle_key:sub(1, 4) == "KEY_" then
+    if type(toggle_key) ~= "string" then
+        return "K"
+    end
+    if KEY_DISPLAY_OVERRIDES[toggle_key] then
+        return KEY_DISPLAY_OVERRIDES[toggle_key]
+    end
+    if toggle_key:sub(1, 7) == "KEY_KP_" then
+        return "Num " .. toggle_key:sub(8)
+    end
+    if toggle_key:sub(1, 4) == "KEY_" then
         return toggle_key:sub(5)
     end
     return "K"

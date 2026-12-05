@@ -206,6 +206,9 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
             local key_name = client_prefs:Get("toggle_key")
             local key_code = GLOBAL[key_name] or GLOBAL.KEY_K
             toggle_key_handler = GLOBAL.TheInput:AddKeyUpHandler(key_code, function()
+                if review_panel.IsKeyCaptureBlocked and review_panel:IsKeyCaptureBlocked() then
+                    return
+                end
                 if GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd.textProcessorWidget ~= nil then
                     return
                 end
@@ -263,6 +266,13 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
             if control == GLOBAL.CONTROL_PAUSE and not down then
                 local panel = self.controls and self.controls._bossmeter_review_panel
                 if panel and panel:IsVisible() then
+                    if panel.IsKeyCaptureBlocked and panel:IsKeyCaptureBlocked() then
+                        return true
+                    end
+                    if panel.prefs_popup and panel.prefs_popup:IsVisible() then
+                        panel:ClosePrefsPopup()
+                        return true
+                    end
                     panel:Hide()
                     return true
                 end
