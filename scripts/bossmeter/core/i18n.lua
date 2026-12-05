@@ -206,6 +206,21 @@ local DICT = {
         src_heal_item = "治疗道具",
         src_death = "阵亡",
         src_unknown = "未知来源",
+
+        -- Client preferences popup & detail fallback
+        btn_settings_hover = "个人设置（仅本机生效）",
+        prefs_title = "个人设置（仅本机生效）",
+        prefs_language = "界面语言",
+        prefs_lang_auto = "跟随游戏",
+        prefs_lang_zh = "简体中文",
+        prefs_lang_en = "English",
+        prefs_hotkey = "面板快捷键",
+        prefs_hud_rec = "战斗录制图标",
+        prefs_chat_notice = "聊天栏提醒",
+        prefs_on = "开启",
+        prefs_off = "关闭",
+        prefs_reset = "恢复服主默认",
+        detail_unavailable = "该场战报详情已超出服务端保留上限，仅可查看汇总数据。",
     },
 
     en = {
@@ -347,6 +362,21 @@ local DICT = {
         src_heal_item = "Healing Item",
         src_death = "Death",
         src_unknown = "Unknown",
+
+        -- Client preferences popup & detail fallback
+        btn_settings_hover = "Preferences (Local Only)",
+        prefs_title = "Preferences (Local Only)",
+        prefs_language = "Language",
+        prefs_lang_auto = "Auto",
+        prefs_lang_zh = "简体中文",
+        prefs_lang_en = "English",
+        prefs_hotkey = "Panel Hotkey",
+        prefs_hud_rec = "Combat REC Badge",
+        prefs_chat_notice = "Chat Notices",
+        prefs_on = "On",
+        prefs_off = "Off",
+        prefs_reset = "Reset Defaults",
+        detail_unavailable = "Full timeline details were evicted on the server; summary stats only.",
     },
 }
 

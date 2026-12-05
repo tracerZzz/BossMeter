@@ -4,7 +4,7 @@
 local Collector = require("bossmeter/core/collector")
 local MetricsInit = require("bossmeter/metrics/init")
 local Sync = require("bossmeter/net/sync")
-local MockData = require("bossmeter/core/mock_data")
+local ClientPrefs = require("bossmeter/core/client_prefs")
 local I18n = require("bossmeter/core/i18n")
 
 local config = {
@@ -14,6 +14,8 @@ local config = {
     hud_position = GetModConfigData("hud_position") or "top_right",
     history_limit = GetModConfigData("history_limit") or 50,
     combat_timeout = GetModConfigData("combat_timeout") or 30,
+    include_minibosses = GetModConfigData("include_minibosses") ~= false,
+    chat_notices = GetModConfigData("chat_notices") ~= false,
 }
 
 I18n.SetLanguage(config.language)
@@ -24,7 +26,7 @@ MetricsInit.RegisterBuiltins(collector)
 
 -- Expose public API for external mods
 GLOBAL.BossMeter = {
-    VERSION = "0.1.0",
+    VERSION = "1.0.0",
     RegisterMetric = function(id, def)
         if type(def) == "table" and def.is_custom == nil then
             def.is_custom = true
@@ -52,17 +54,14 @@ Sync.Setup(env, collector, client_store, config)
 GLOBAL.BossMeter.GetHistoryLimit = function()
     return client_store.limit
 end
-GLOBAL.BossMeter.SetHistoryLimit = function(limit)
-    return Sync.SetHistoryLimit(client_store, limit, true)
-end
 
--- Local UI testing helper: call BossMeter.SeedMockReports(20) or BossMeter.SeedMockReports(20, 10) in Local console.
--- Respects client_store.limit sliding-window eviction (oldest reports are automatically evicted once limit is exceeded).
+-- Local UI testing helper (lazy-loads mock_data only when explicitly invoked in Local console).
 GLOBAL.BossMeter.SeedMockReports = function(count, player_count)
+    local MockData = require("bossmeter/core/mock_data")
     local target_count = count or 4
     local reports = MockData.GenerateReports(target_count, player_count)
     for _, summary in ipairs(reports) do
-        Sync.AddReport(client_store, summary)
+        Sync.AddReport(client_store, summary, false)
     end
     return #client_store.reports
 end
@@ -89,10 +88,30 @@ if GLOBAL.TheNet and GLOBAL.TheNet:GetIsServer() then
     }
 end
 
--- Attach client-side HUD indicator & post-combat review panel
+-- Attach client-side HUD indicator, local preferences, chat notices & post-combat review panel
 if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
     local HudIndicator = require("bossmeter/ui/hud_indicator")
     local ReviewPanel = require("bossmeter/ui/review_panel")
+    local NativeAssets = require("bossmeter/ui/native_assets")
+
+    local client_prefs = ClientPrefs.New(config)
+    I18n.SetLanguage(client_prefs:Get("language"))
+    client_prefs:Load()
+
+    local function format_duration(sec)
+        local s = math.floor(sec or 0)
+        return string.format("%02d:%02d", math.floor(s / 60), s % 60)
+    end
+
+    local function push_local_chat_notice(msg)
+        if not client_prefs:Get("chat_notices") or type(msg) ~= "string" or msg == "" then
+            return
+        end
+        local chat = rawget(GLOBAL, "ChatHistory")
+        if chat and chat.OnSystemMessage then
+            chat:OnSystemMessage(msg)
+        end
+    end
 
     local HUD_PRESETS = {
         top_right    = { h = GLOBAL.ANCHOR_RIGHT,  v = GLOBAL.ANCHOR_TOP,    x = -210, y = -72 },
@@ -129,22 +148,44 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
             Sync.RequestReportDetail(env, report_id)
         end
 
-        local review_panel = controls:AddChild(ReviewPanel(client_store))
+        local review_panel = controls:AddChild(ReviewPanel(client_store, client_prefs))
         controls._bossmeter_review_panel = review_panel
         review_panel:SetScaleMode(GLOBAL.SCALEMODE_PROPORTIONAL)
         review_panel:SetHAnchor(GLOBAL.ANCHOR_MIDDLE)
         review_panel:SetVAnchor(GLOBAL.ANCHOR_MIDDLE)
         review_panel:SetPosition(0, 0, 0)
 
-        table.insert(client_store.on_state_callbacks, function(state, boss_name, store)
-            if config.hud_indicator and state == "start" then
-                indicator:SetRecording(boss_name, store and store.active_boss_prefab)
+        local function refresh_hud_indicator()
+            if client_prefs:Get("hud_indicator") and client_store.active_boss_name then
+                indicator:SetRecording(client_store.active_boss_name, client_store.active_boss_prefab)
             else
                 indicator:SetRecording(nil, nil)
             end
+        end
+
+        table.insert(client_store.on_state_callbacks, function(state, boss_name, store, meta)
+            refresh_hud_indicator()
+            if meta and meta.raw_state == "start" and meta.is_new then
+                local bname = NativeAssets.ResolveBossDisplayName(meta.boss_prefab, meta.boss_name)
+                push_local_chat_notice(I18n.T("chat_start", tostring(bname)))
+            end
         end)
 
-        table.insert(client_store.on_report_callbacks, function()
+        table.insert(client_store.on_report_callbacks, function(summary, _, is_live)
+            if is_live and type(summary) == "table" and not summary._is_summary_only then
+                local bname = NativeAssets.ResolveBossDisplayName(summary.boss_prefab, summary.boss_name)
+                local outcome_str = I18n.OutcomeLabel(summary.outcome)
+                local total_dmg = (summary.metrics and summary.metrics["damage_total"] and summary.metrics["damage_total"].grand_total) or 0
+                local key_label = ClientPrefs.FormatHotkeyLabel(client_prefs:Get("toggle_key"))
+                push_local_chat_notice(I18n.T(
+                    "chat_end",
+                    tostring(bname),
+                    outcome_str,
+                    format_duration(summary.duration),
+                    total_dmg,
+                    key_label
+                ))
+            end
             if review_panel:IsVisible() then
                 review_panel:Refresh()
             end
@@ -156,19 +197,43 @@ if not (GLOBAL.TheNet and GLOBAL.TheNet:IsDedicated()) then
             end
         end)
 
-        Sync.RequestHistorySync(env, client_store)
+        local toggle_key_handler = nil
+        local function bind_toggle_hotkey()
+            if toggle_key_handler then
+                toggle_key_handler:Remove()
+                toggle_key_handler = nil
+            end
+            local key_name = client_prefs:Get("toggle_key")
+            local key_code = GLOBAL[key_name] or GLOBAL.KEY_K
+            toggle_key_handler = GLOBAL.TheInput:AddKeyUpHandler(key_code, function()
+                if GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd.textProcessorWidget ~= nil then
+                    return
+                end
+                local screen = GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd:GetActiveScreen()
+                if not screen or screen.name ~= "HUD" then
+                    return
+                end
+                review_panel:Toggle()
+            end)
+        end
 
-        local key_code = GLOBAL[config.toggle_key] or GLOBAL.KEY_K
-        GLOBAL.TheInput:AddKeyUpHandler(key_code, function()
-            if GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd.textProcessorWidget ~= nil then
-                return
+        client_prefs:OnChange(function(changed_key)
+            if changed_key == "language" or changed_key == "*" then
+                I18n.SetLanguage(client_prefs:Get("language"))
+                if review_panel:IsVisible() then
+                    review_panel:Refresh()
+                end
             end
-            local screen = GLOBAL.TheFrontEnd and GLOBAL.TheFrontEnd:GetActiveScreen()
-            if not screen or screen.name ~= "HUD" then
-                return
+            if changed_key == "toggle_key" or changed_key == "*" then
+                bind_toggle_hotkey()
             end
-            review_panel:Toggle()
+            if changed_key == "hud_indicator" or changed_key == "*" then
+                refresh_hud_indicator()
+            end
         end)
+
+        bind_toggle_hotkey()
+        Sync.RequestHistorySync(env, client_store)
 
         -- Left/Right arrow keys switch primary tabs (and flip History pages); Up/Down switch metrics in Timeline view
         local function handle_panel_nav(method_name, dir)

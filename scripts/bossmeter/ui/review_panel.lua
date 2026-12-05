@@ -17,6 +17,7 @@ local ScrollableList = require "widgets/scrollablelist"
 local TEMPLATES = require "widgets/redux/templates"
 
 local Awards = require("bossmeter/core/awards")
+local ClientPrefs = require("bossmeter/core/client_prefs")
 local HistoryQuery = require("bossmeter/core/history_query")
 local Sync = require("bossmeter/net/sync")
 local LineChart = require("bossmeter/ui/charts/line_chart")
@@ -53,8 +54,8 @@ local METRIC_COLUMNS = {
     {
         key = "damage",
         metric_id = "damage_total",
-        label = I18n.T("metric_damage_total"),
-        hover_hdr = I18n.T("hdr_damage"),
+        label_key = "metric_damage_total",
+        hover_hdr_key = "hdr_damage",
         tex = "icon_damage.tex",
         tint = { 1.00, 0.86, 0.68, 1 },
         x = -122,
@@ -64,8 +65,8 @@ local METRIC_COLUMNS = {
     {
         key = "taken",
         metric_id = "damage_taken",
-        label = I18n.T("metric_damage_taken"),
-        hover_hdr = I18n.T("hdr_taken"),
+        label_key = "metric_damage_taken",
+        hover_hdr_key = "hdr_taken",
         tex = "icon_health.tex",
         tint = { 0.96, 0.50, 0.46, 1 },
         x = -4,
@@ -76,8 +77,8 @@ local METRIC_COLUMNS = {
     {
         key = "mitigation",
         metric_id = "mitigation",
-        label = I18n.T("metric_mitigation"),
-        hover_hdr = I18n.T("hdr_mitigation"),
+        label_key = "metric_mitigation",
+        hover_hdr_key = "hdr_mitigation",
         tex = "icon_armor.tex",
         tint = { 0.62, 0.84, 1.00, 1 },
         x = 90,
@@ -86,8 +87,8 @@ local METRIC_COLUMNS = {
     {
         key = "healing",
         metric_id = "healing_done",
-        label = I18n.T("metric_healing_done"),
-        hover_hdr = I18n.T("hdr_healing"),
+        label_key = "metric_healing_done",
+        hover_hdr_key = "hdr_healing",
         tex = "icon_health.tex",
         tint = { 0.48, 0.94, 0.56, 1 },
         x = 184,
@@ -96,8 +97,8 @@ local METRIC_COLUMNS = {
     {
         key = "deaths",
         metric_id = "deaths",
-        label = I18n.T("metric_deaths"),
-        hover_hdr = I18n.T("hdr_deaths"),
+        label_key = "metric_deaths",
+        hover_hdr_key = "hdr_deaths",
         atlas = "images/avatars.xml",
         tex = "avatar_ghost_wilson.tex",
         tint = { 0.94, 0.46, 0.44, 1 },
@@ -110,8 +111,8 @@ local METRIC_COLUMNS = {
     {
         key = "consumables",
         metric_id = "consumables_used",
-        label = I18n.T("metric_consumables_used"),
-        hover_hdr = I18n.T("hdr_consumables"),
+        label_key = "metric_consumables_used",
+        hover_hdr_key = "hdr_consumables",
         tex = "icon_food.tex",
         tint = { 0.94, 0.90, 0.80, 1 },
         x = 354,
@@ -457,7 +458,7 @@ local function create_sort_header(parent, col, onclick)
     configure_sized_button(btn, col.w - 4, 30, 1.0)
     btn:SetPosition(col.x, 0, 0)
     btn.clickoffset = Vector3(0, -1, 0)
-    btn:SetHoverText(col.hover_hdr, { offset_y = 32 })
+    btn:SetHoverText(I18n.T(col.hover_hdr_key), { offset_y = 32 })
     btn:SetOnClick(onclick)
 
     local ic = btn:AddChild(create_icon_image(col, 22))
@@ -498,9 +499,10 @@ local function create_sort_header(parent, col, onclick)
     return btn
 end
 
-local ReviewPanel = Class(Widget, function(self, store)
+local ReviewPanel = Class(Widget, function(self, store, client_prefs)
     Widget._ctor(self, "BossMeterReviewPanel")
     self.store = store
+    self.prefs = client_prefs
     self.report_idx = 1
     self.page_mode = "history"   -- "history" | "detail"
     self.history_filters = { boss = nil, outcome = nil, day = nil, player = nil }
@@ -549,17 +551,30 @@ local ReviewPanel = Class(Widget, function(self, store)
     self.meta_txt:SetPosition(0, banner_y - 12, 0)
     self.meta_txt:SetColour(0.80, 0.78, 0.72, 0.95)
 
-    -- Icon-only navigation buttons (Detail view keeps Back-to-List + Close X)
+    -- Icon-only navigation buttons (Back-to-List in Detail view + Preferences + Close X)
     self.list_btn = self:AddChild(TEMPLATES.StandardButton(function()
         self.page_mode = "history"
         self:Refresh()
     end, "", { 32, 32 }))
     configure_sized_button(self.list_btn, 32, 32, 1.06)
-    self.list_btn:SetPosition(354, banner_y, 0)
+    self.list_btn:SetPosition(314, banner_y, 0)
     self.list_btn:SetHoverText(I18n.T("btn_back_list"), { offset_y = -30 })
     local list_ic = self.list_btn:AddChild(Image("images/scrapbook.xml", "sort1.tex"))
     list_ic:ScaleToSize(19, 19)
     list_ic:SetClickable(false)
+
+    self.prefs_btn = self:AddChild(TEMPLATES.StandardButton(function()
+        self:TogglePrefsPopup()
+    end, "", { 32, 32 }))
+    configure_sized_button(self.prefs_btn, 32, 32, 1.06)
+    self.prefs_btn:SetPosition(354, banner_y, 0)
+    self.prefs_btn:SetHoverText(I18n.T("btn_settings_hover"), { offset_y = -30 })
+    local prefs_ic = self.prefs_btn:AddChild(Image("images/scrapbook.xml", "icon_wrench.tex"))
+    prefs_ic:ScaleToSize(18, 18)
+    prefs_ic:SetClickable(false)
+    if not self.prefs then
+        self.prefs_btn:Hide()
+    end
 
     self.close_btn = self:AddChild(TEMPLATES.StandardButton(function()
         self:Hide()
@@ -604,19 +619,21 @@ local ReviewPanel = Class(Widget, function(self, store)
     )
 
     -- Static numeric/duration column headers
+    self.static_h_cols_txt = {}
     local static_h_cols = {
-        { label = I18n.T("col_duration"),   x = -26, w = 72 },
-        { label = I18n.T("col_team_dmg"),   x = 56,  w = 90 },
-        { label = I18n.T("col_team_taken"), x = 148, w = 90 },
-        { label = I18n.T("col_team_heal"),  x = 240, w = 90 },
+        { key = "col_duration",   x = -26, w = 72 },
+        { key = "col_team_dmg",   x = 56,  w = 90 },
+        { key = "col_team_taken", x = 148, w = 90 },
+        { key = "col_team_heal",  x = 240, w = 90 },
     }
     for _, col in ipairs(static_h_cols) do
-        local t = self.history_root:AddChild(Text(HEADERFONT, 15, col.label))
+        local t = self.history_root:AddChild(Text(HEADERFONT, 15, I18n.T(col.key)))
         t:SetHAlign(ANCHOR_MIDDLE)
         t:SetRegionSize(col.w, 22)
         t:SetPosition(col.x, h_hdr_y, 0)
         t:SetColour(0.92, 0.82, 0.56, 1)
         t:SetClickable(false)
+        table.insert(self.static_h_cols_txt, { key = col.key, txt = t })
     end
 
     self.history_rows_root = self.history_root:AddChild(Widget("HistoryRows"))
@@ -700,12 +717,12 @@ local ReviewPanel = Class(Widget, function(self, store)
     hdr_bg:SetTint(0.16, 0.14, 0.11, 0.88)
     hdr_bg:SetClickable(false)
 
-    local player_hdr = hdr_container:AddChild(Text(HEADERFONT, 16, I18n.T("col_player_header")))
-    player_hdr:SetHAlign(ANCHOR_LEFT)
-    player_hdr:SetRegionSize(185, 24)
-    player_hdr:SetPosition(-298, 0, 0)
-    player_hdr:SetColour(0.92, 0.82, 0.56, 1)
-    player_hdr:SetClickable(false)
+    self.player_hdr_txt = hdr_container:AddChild(Text(HEADERFONT, 16, I18n.T("col_player_header")))
+    self.player_hdr_txt:SetHAlign(ANCHOR_LEFT)
+    self.player_hdr_txt:SetRegionSize(185, 24)
+    self.player_hdr_txt:SetPosition(-298, 0, 0)
+    self.player_hdr_txt:SetColour(0.92, 0.82, 0.56, 1)
+    self.player_hdr_txt:SetClickable(false)
 
     self.sort_headers = {}
     for _, col in ipairs(METRIC_COLUMNS) do
@@ -763,6 +780,10 @@ local ReviewPanel = Class(Widget, function(self, store)
     self.filter_dropdown = self:AddChild(Widget("HistoryFilterDropdown"))
     self.filter_dropdown:Hide()
 
+    -- Top-layer local preferences popup
+    self.prefs_popup = self:AddChild(Widget("ClientPrefsPopup"))
+    self.prefs_popup:Hide()
+
     -- Top-layer rich icon tooltip card for Overview per-cell hover breakdown (weapons/armors/foods with game logos)
     self.rich_tooltip = self:AddChild(Widget("RichCellTooltip"))
     self.rich_tooltip:SetClickable(false)
@@ -770,6 +791,179 @@ local ReviewPanel = Class(Widget, function(self, store)
 
     self:Hide()
 end)
+
+function ReviewPanel:ClosePrefsPopup()
+    if self.prefs_popup then
+        self.prefs_popup:KillAllChildren()
+        self.prefs_popup:Hide()
+    end
+end
+
+function ReviewPanel:RebuildPrefsPopup()
+    if not (self.prefs and self.prefs_popup) then
+        return
+    end
+    self.prefs_popup:KillAllChildren()
+
+    local pop_w, pop_h = 330, 260
+    local pop_x, pop_y = 212, 66
+
+    -- Click-outside backdrop inside panel bounds
+    local backdrop = self.prefs_popup:AddChild(Image("images/global.xml", "square.tex"))
+    backdrop:SetSize(868, 526)
+    backdrop:SetPosition(0, -8, 0)
+    backdrop:SetTint(0, 0, 0, 0.01)
+    backdrop.OnMouseButton = function(_, button, down)
+        if (button == MOUSEBUTTON_LEFT or button == MOUSEBUTTON_RIGHT) and down then
+            self:ClosePrefsPopup()
+            return true
+        end
+        return false
+    end
+
+    local card = self.prefs_popup:AddChild(Widget("PrefsCard"))
+    card:SetPosition(pop_x, pop_y, 0)
+
+    local win = card:AddChild(TEMPLATES.RectangleWindow(pop_w, pop_h))
+    win:SetBackgroundTint(0.09, 0.07, 0.05, 0.96)
+
+    local title = card:AddChild(Text(HEADERFONT, 17, I18n.T("prefs_title")))
+    title:SetPosition(0, pop_h / 2 - 26, 0)
+    title:SetColour(0.98, 0.90, 0.64, 1)
+    title:SetClickable(false)
+
+    local lang_val = self.prefs:Get("language")
+    local lang_text = (lang_val == "zh" and I18n.T("prefs_lang_zh"))
+        or (lang_val == "en" and I18n.T("prefs_lang_en"))
+        or I18n.T("prefs_lang_auto")
+
+    local rows = {
+        {
+            label = I18n.T("prefs_language"),
+            value = lang_text,
+            onclick = function()
+                self.prefs:Cycle("language", ClientPrefs.LANGUAGE_OPTIONS)
+                self:Refresh()
+                self:RebuildPrefsPopup()
+            end,
+        },
+        {
+            label = I18n.T("prefs_hotkey"),
+            value = ClientPrefs.FormatHotkeyLabel(self.prefs:Get("toggle_key")),
+            onclick = function()
+                self.prefs:Cycle("toggle_key", ClientPrefs.HOTKEY_OPTIONS)
+                self:RebuildPrefsPopup()
+            end,
+        },
+        {
+            label = I18n.T("prefs_hud_rec"),
+            value = self.prefs:Get("hud_indicator") and I18n.T("prefs_on") or I18n.T("prefs_off"),
+            onclick = function()
+                self.prefs:Set("hud_indicator", not self.prefs:Get("hud_indicator"))
+                self:RebuildPrefsPopup()
+            end,
+        },
+        {
+            label = I18n.T("prefs_chat_notice"),
+            value = self.prefs:Get("chat_notices") and I18n.T("prefs_on") or I18n.T("prefs_off"),
+            onclick = function()
+                self.prefs:Set("chat_notices", not self.prefs:Get("chat_notices"))
+                self:RebuildPrefsPopup()
+            end,
+        },
+    }
+
+    local start_y = 62
+    local pitch = 38
+    for i, row in ipairs(rows) do
+        local ry = start_y - (i - 1) * pitch
+        local lbl = card:AddChild(Text(BODYTEXTFONT, 15, row.label))
+        lbl:SetHAlign(ANCHOR_LEFT)
+        lbl:SetRegionSize(145, 22)
+        lbl:SetPosition(-72, ry, 0)
+        lbl:SetColour(0.92, 0.88, 0.78, 1)
+        lbl:SetClickable(false)
+
+        local val_btn = card:AddChild(TEMPLATES.StandardButton(row.onclick, row.value, { 126, 30 }))
+        configure_sized_button(val_btn, 126, 30, 1.05)
+        val_btn:SetTextSize(14)
+        val_btn:SetPosition(76, ry, 0)
+    end
+
+    local reset_btn = card:AddChild(TEMPLATES.StandardButton(function()
+        self.prefs:ResetAll()
+        self:Refresh()
+        self:RebuildPrefsPopup()
+    end, I18n.T("prefs_reset"), { 170, 30 }))
+    configure_sized_button(reset_btn, 170, 30, 1.05)
+    reset_btn:SetTextSize(14)
+    reset_btn:SetPosition(0, -pop_h / 2 + 28, 0)
+
+    self.prefs_popup:Show()
+end
+
+function ReviewPanel:TogglePrefsPopup()
+    if not (self.prefs and self.prefs_popup) then
+        return
+    end
+    self:CloseFilterDropdown()
+    if self.prefs_popup:IsVisible() then
+        self:ClosePrefsPopup()
+    else
+        self:RebuildPrefsPopup()
+    end
+end
+
+function ReviewPanel:RefreshLocaleTexts()
+    if self.list_btn then
+        self.list_btn:SetHoverText(I18n.T("btn_back_list"), { offset_y = -30 })
+    end
+    if self.prefs_btn then
+        self.prefs_btn:SetHoverText(I18n.T("btn_settings_hover"), { offset_y = -30 })
+    end
+    if self.close_btn then
+        self.close_btn:SetHoverText(I18n.T("btn_close"), { offset_y = -30 })
+    end
+    if self.h_filter_headers then
+        local map = {
+            boss = { "col_boss", "filter_hover_boss" },
+            outcome = { "col_outcome", "filter_hover_outcome" },
+            day = { "col_day", "filter_hover_day" },
+            player = { "col_players", "filter_hover_player" },
+        }
+        for k, pair in pairs(map) do
+            local hdr = self.h_filter_headers[k]
+            if hdr then
+                hdr.base_label = I18n.T(pair[1])
+                hdr:SetHoverText(I18n.T(pair[2]), { offset_y = 26 })
+            end
+        end
+    end
+    for _, item in ipairs(self.static_h_cols_txt or {}) do
+        item.txt:SetString(I18n.T(item.key))
+    end
+    if self.overview_tab then
+        self.overview_tab:SetText(I18n.T("tab_overview"))
+    end
+    if self.charts_tab then
+        self.charts_tab:SetText(I18n.T("tab_charts"))
+    end
+    if self.player_hdr_txt then
+        self.player_hdr_txt:SetString(I18n.T("col_player_header"))
+    end
+    for _, col in ipairs(METRIC_COLUMNS) do
+        local sbtn = self.sort_headers and self.sort_headers[col.key]
+        if sbtn then
+            sbtn:SetHoverText(I18n.T(col.hover_hdr_key), { offset_y = 32 })
+        end
+    end
+    if self.view_hint_txt then
+        self.view_hint_txt:SetString(I18n.T("overview_hint"))
+    end
+    if self.empty_txt then
+        self.empty_txt:SetString(I18n.T("panel_empty_body"))
+    end
+end
 
 function ReviewPanel:CloseFilterDropdown()
     self.active_filter_col = nil
@@ -1168,6 +1362,7 @@ end
 
 function ReviewPanel:Hide()
     self:CloseFilterDropdown()
+    self:ClosePrefsPopup()
     self:HideRichTooltip()
     if self.line_chart then
         self.line_chart:ClearHover()
@@ -1495,7 +1690,7 @@ function ReviewPanel:RefreshOverview(report)
         for _, col in ipairs(METRIC_COLUMNS) do
             local val = p[col.key] or 0
             local src_list = get_top_sources_list(report, col.metric_id, p.pid, 6)
-            local tooltip_title = I18n.T("tooltip_title_fmt", tostring(p.name), col.label)
+            local tooltip_title = I18n.T("tooltip_title_fmt", tostring(p.name), I18n.T(col.label_key))
 
             local cell_btn = row:AddChild(ImageButton("images/global.xml", "square.tex"))
             configure_sized_button(cell_btn, col.w - 4, row_h - 5, 1.0)
@@ -1591,7 +1786,7 @@ function ReviewPanel:RefreshCharts(report)
         local def = report.metric_defs and report.metric_defs[col.metric_id]
         table.insert(metric_entries, {
             id = col.metric_id,
-            label = col.label,
+            label = I18n.T(col.label_key),
             unit = (def and def.unit) or "",
             icon_spec = col,
         })
@@ -1644,8 +1839,14 @@ function ReviewPanel:RefreshCharts(report)
         end
     end
 
+    local rid = Sync.GetReportId(report)
+    local is_unavail = self.store and self.store.unavailable_details and self.store.unavailable_details[rid]
     if self.chart_title_txt then
-        self.chart_title_txt:SetString(I18n.T("chart_title_fmt", selected.label))
+        if is_unavail and report._is_summary_only then
+            self.chart_title_txt:SetString(I18n.T("detail_unavailable"))
+        else
+            self.chart_title_txt:SetString(I18n.T("chart_title_fmt", selected.label))
+        end
     end
 
     local mdata = report.metrics and report.metrics[selected.id]
@@ -1697,6 +1898,7 @@ end
 
 function ReviewPanel:Refresh()
     self:CloseFilterDropdown()
+    self:RefreshLocaleTexts()
     self:HideRichTooltip()
     if self.line_chart then
         self.line_chart:ClearHover()
@@ -1749,9 +1951,11 @@ function ReviewPanel:Refresh()
     if self.report_idx > count then self.report_idx = count end
     local report = reports[self.report_idx]
 
-    -- On-demand detail fetch if this report was synced as summary-only
-    if report and report._is_summary_only and self.store and self.store.request_detail then
-        self.store.request_detail(Sync.GetReportId(report))
+    -- On-demand detail fetch if this report was synced as summary-only and still available on server
+    local rid = report and Sync.GetReportId(report)
+    local is_unavail = rid and self.store and self.store.unavailable_details and self.store.unavailable_details[rid]
+    if report and report._is_summary_only and not is_unavail and self.store and self.store.request_detail then
+        self.store.request_detail(rid)
     end
 
     local boss_display = NativeAssets.ResolveBossDisplayName(report.boss_prefab, report.boss_name)

@@ -10,6 +10,32 @@ local I18n = require("bossmeter/core/i18n")
 
 local MetricsInit = {}
 
+local MINIBOSS_PREFABS = {
+    leif = true,
+    leif_sparse = true,
+    spiderqueen = true,
+    warg = true,
+    warglet = true,
+    lordfruitfly = true,
+    gnarwail = true,
+}
+
+--- Determine whether an entity should be tracked as a Boss.
+-- @param inst table Entity instance
+-- @param include_minibosses boolean|nil Whether to include frequent mini-bosses (default true)
+function MetricsInit.IsTrackedBoss(inst, include_minibosses)
+    if not (inst and inst.HasTag and inst:HasTag("epic")) then
+        return false
+    end
+    if not (inst.components and inst.components.health and inst.components.combat) then
+        return false
+    end
+    if include_minibosses == false and inst.prefab and MINIBOSS_PREFABS[inst.prefab] then
+        return false
+    end
+    return true
+end
+
 --- Register built-in metrics in the Collector registry.
 function MetricsInit.RegisterBuiltins(collector)
     -- 1. Damage Output
@@ -84,6 +110,7 @@ end
 --- Attach DST server-side hooks for Boss entities and Players.
 function MetricsInit.AttachServerHooks(env, collector, config)
     local timeout = (config and config.combat_timeout) or 30
+    local include_minibosses = not (config and config.include_minibosses == false)
 
     -- Attach component-level hooks for accurate combat, fire, mitigation, and healer tracking
     DamageCollector.AttachCombatHook(env)
@@ -93,40 +120,67 @@ function MetricsInit.AttachServerHooks(env, collector, config)
 
     -- Attach Boss lifecycle & damage collector to epic entities
     env.AddPrefabPostInitAny(function(inst)
-        if not inst or not inst.HasTag then
+        if not MetricsInit.IsTrackedBoss(inst, include_minibosses) then
             return
         end
-        if inst:HasTag("epic") and inst.components and inst.components.health and inst.components.combat then
-            DamageCollector.AttachBoss(inst, collector)
+        DamageCollector.AttachBoss(inst, collector)
 
-            inst:ListenForEvent("death", function()
-                inst._bossmeter_dead = true
-                if collector:GetSession(inst.GUID) or collector:GetPendingSession(inst.GUID) then
-                    -- Wait for the synchronous killing-blow healthdelta (fired right after "death" in DST)
-                    -- to record the final hit; fallback on next tick in case no healthdelta follows.
-                    local death_time = GetTime()
-                    if inst.DoTaskInTime then
-                        inst:DoTaskInTime(0, function()
-                            if collector:GetSession(inst.GUID) or collector:GetPendingSession(inst.GUID) then
-                                collector:EndBossSession(inst.GUID, death_time, "victory")
-                            end
-                        end)
-                    else
-                        collector:EndBossSession(inst.GUID, death_time, "victory")
-                    end
+        local function finalize_victory(finish_time)
+            inst._bossmeter_dead = true
+            if collector:GetSession(inst.GUID) or collector:GetPendingSession(inst.GUID) then
+                -- Wait for synchronous killing-blow healthdelta (fired right after "death"/"minhealth" in DST)
+                -- to record the final hit; fallback on next tick in case no healthdelta follows.
+                if inst.DoTaskInTime then
+                    inst:DoTaskInTime(0, function()
+                        if collector:GetSession(inst.GUID) or collector:GetPendingSession(inst.GUID) then
+                            collector:EndBossSession(inst.GUID, finish_time, "victory")
+                        end
+                    end)
+                else
+                    collector:EndBossSession(inst.GUID, finish_time, "victory")
                 end
-            end)
-
-            inst:ListenForEvent("onremove", function()
-                if collector:GetSession(inst.GUID) then
-                    local outcome = inst._bossmeter_dead and "victory" or "despawn"
-                    collector:EndBossSession(inst.GUID, GetTime(), outcome)
-                elseif collector:GetPendingSession(inst.GUID) then
-                    local outcome = inst._bossmeter_dead and "victory" or "timeout"
-                    collector:EndBossSession(inst.GUID, GetTime(), outcome)
-                end
-            end)
+            end
         end
+
+        inst:ListenForEvent("death", function()
+            -- Klaus phase 1 fires "death" then resurrects into unchained phase 2 after 3s;
+            -- ignore phase-1 fake death so both phases merge into a single Boss fight report.
+            if inst.IsUnchained and not inst:IsUnchained() then
+                return
+            end
+            finalize_victory(GetTime())
+        end)
+
+        -- Surrender/defeat-at-minhealth Bosses (e.g. Nightmare Werepig, Scavenger Werepig, Frostjaw)
+        -- set minhealth=1 and fire "minhealth" instead of "death".
+        inst:ListenForEvent("minhealth", function()
+            if not (collector:GetSession(inst.GUID) or collector:GetPendingSession(inst.GUID)) then
+                return
+            end
+            local defeat_time = GetTime()
+            local function check_defeated()
+                local is_defeated = (inst.defeated == true)
+                    or (inst.sg and inst.sg.HasStateTag and inst.sg:HasStateTag("defeated"))
+                if is_defeated then
+                    finalize_victory(defeat_time)
+                end
+            end
+            if inst.DoTaskInTime then
+                inst:DoTaskInTime(0, check_defeated)
+            else
+                check_defeated()
+            end
+        end)
+
+        inst:ListenForEvent("onremove", function()
+            if collector:GetSession(inst.GUID) then
+                local outcome = inst._bossmeter_dead and "victory" or "despawn"
+                collector:EndBossSession(inst.GUID, GetTime(), outcome)
+            elseif collector:GetPendingSession(inst.GUID) then
+                local outcome = inst._bossmeter_dead and "victory" or "timeout"
+                collector:EndBossSession(inst.GUID, GetTime(), outcome)
+            end
+        end)
     end)
 
     -- Attach player survival, support, and resource collectors

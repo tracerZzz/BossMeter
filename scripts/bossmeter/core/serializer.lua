@@ -263,23 +263,59 @@ function Serializer.ChunkPayload(payload, chunk_size)
     return chunks
 end
 
---- Reassembler for chunked RPC messages.
+--- Reassembler for chunked RPC messages with stale-entry eviction.
 local Reassembler = {}
 Reassembler.__index = Reassembler
 
-function Serializer.NewReassembler()
-    return setmetatable({ pending = {} }, Reassembler)
+local REASSEMBLER_TTL = 60
+local REASSEMBLER_MAX_PENDING = 64
+
+function Serializer.NewReassembler(ttl, max_pending)
+    return setmetatable({
+        pending = {},
+        count = 0,
+        ttl = ttl or REASSEMBLER_TTL,
+        max_pending = max_pending or REASSEMBLER_MAX_PENDING,
+    }, Reassembler)
+end
+
+function Reassembler:Prune(now)
+    local t = now or (GetTime and GetTime() or 0)
+    local oldest_id, oldest_ts = nil, math.huge
+    for mid, entry in pairs(self.pending) do
+        if (t - (entry.updated_at or 0)) > self.ttl then
+            self.pending[mid] = nil
+            self.count = math.max(0, self.count - 1)
+        elseif (entry.updated_at or 0) < oldest_ts then
+            oldest_ts = entry.updated_at or 0
+            oldest_id = mid
+        end
+    end
+    if self.count >= self.max_pending and oldest_id ~= nil then
+        self.pending[oldest_id] = nil
+        self.count = math.max(0, self.count - 1)
+    end
 end
 
 --- Push a chunk. Returns complete payload string when all chunks arrive, or nil.
-function Reassembler:Push(msg_id, idx, total, data)
-    if total <= 1 then
+function Reassembler:Push(msg_id, idx, total, data, now)
+    if type(total) ~= "number" or total <= 1 then
         return data
     end
+    if type(idx) ~= "number" or idx < 1 or idx > total or type(data) ~= "string" then
+        return nil
+    end
+    local t = now or (GetTime and GetTime() or 0)
     local entry = self.pending[msg_id]
     if not entry then
-        entry = { total = total, received = 0, parts = {} }
+        if self.count >= self.max_pending then
+            self:Prune(t)
+        end
+        entry = { total = total, received = 0, parts = {}, updated_at = t }
         self.pending[msg_id] = entry
+        self.count = self.count + 1
+    else
+        entry.updated_at = t
     end
     if not entry.parts[idx] then
         entry.parts[idx] = data
@@ -287,6 +323,7 @@ function Reassembler:Push(msg_id, idx, total, data)
     end
     if entry.received >= entry.total then
         self.pending[msg_id] = nil
+        self.count = math.max(0, self.count - 1)
         return table.concat(entry.parts)
     end
     return nil

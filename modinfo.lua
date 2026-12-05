@@ -5,8 +5,8 @@ name = "BossMeter"
 description = is_zh
     and "Boss战数据统计与可视化回顾面板：支持伤害输出、活跃DPS、生存承伤、护甲/坐骑减伤、辅助治疗、资源消耗与大厨增益展示及外部模组自定义指标扩展。"
     or "Boss fight stats & post-combat review panel: tracks Damage, Active DPS, Damage Taken, Mitigation (armor & mounts), Deaths, Healing, Consumables, Warly food buffs, and custom external mod metrics."
-author = "BossMeter Team"
-version = "0.1.0"
+author = "tracerZzz"
+version = "1.0.0"
 
 forumthread = ""
 
@@ -16,8 +16,8 @@ dst_compatible = true
 all_clients_require_mod = true
 client_only_mod = false
 
--- icon_atlas = "modicon.xml"
--- icon = "modicon.tex"
+icon_atlas = "modicon.xml"
+icon = "modicon.tex"
 
 server_filter_tags = { "bossmeter", "boss", "dps", "stats" }
 
@@ -94,5 +94,25 @@ configuration_options = {
             { description = is_zh and "60 秒" or "60s", data = 60 },
         },
         default = 30,
+    },
+    {
+        name = "include_minibosses",
+        label = is_zh and "记录常见小 Boss" or "Track Mini-Bosses",
+        hover = is_zh and "是否记录树精守卫、蜘蛛女王、座狼、果蝇王等高频小 Boss（默认开启）" or "Include frequent mini-bosses such as Treeguard, Spider Queen, Varg, and Lord of the Fruit Flies",
+        options = {
+            { description = is_zh and "开启 (默认)" or "Enabled (Default)", data = true },
+            { description = is_zh and "关闭 (仅大型 Boss)" or "Disabled (Major Bosses Only)", data = false },
+        },
+        default = true,
+    },
+    {
+        name = "chat_notices",
+        label = is_zh and "聊天栏战报提醒" or "Chat Fight Notices",
+        hover = is_zh and "Boss 开战与结算时在玩家本地聊天栏显示提示（玩家也可在面板个人设置中独立开关）" or "Show local chat notices on Boss fight start/end (players can also toggle individually in-panel)",
+        options = {
+            { description = is_zh and "开启 (默认)" or "Enabled (Default)", data = true },
+            { description = is_zh and "关闭" or "Disabled", data = false },
+        },
+        default = true,
     },
 }
